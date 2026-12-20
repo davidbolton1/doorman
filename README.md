@@ -25,11 +25,15 @@ npx github:davidbolton1/doorman lab http://127.0.0.1:3000/mcp -- npm start
 ✔ Forged and broken tokens      6/6 passed
 ✘ Well signed but still wrong   6/7 passed · 1 failed
     ✘ LAB-07  Token with no audience is rejected [MUST]
-              A correctly signed token with no audience was ACCEPTED (HTTP 200).
+              A correctly signed token with no audience was ACCEPTED (HTTP 200). The same request
+              with no token got 401 so this token got through auth.
               Fix: Require aud instead of checking it only when it happens to be there.
+    + 6 passed
 ✔ Checks with a valid token     4/4 passed
 
 Grade F (85/100)   Clients can connect: yes   Door locked: NO
+Clients can connect but a token that should have been rejected got in. Fix LAB-07 before anything
+else.
 
 Code to fix it: doorman explain LAB-07
 ```
@@ -50,7 +54,7 @@ npx github:davidbolton1/doorman lab http://127.0.0.1:3000/mcp \
   --env OAUTH_ISSUER={issuer} --env API_AUDIENCE={audience} -- npm start
 ```
 
-The good token matters more than it looks. A server that rejects everything would ace every forged token check, so if yours turns away the good one Doorman won't grade it. You get exit code 2 and a guess at what's misconfigured, based on whether your server ever asked the lab issuer for its keys.
+The good token matters more than it looks. A server that rejects everything would ace every forged token check so if yours turns away the good one Doorman won't grade it. You get exit code 2 and a guess at what's misconfigured, based on whether your server ever asked the lab issuer for its keys.
 
 A few things lab mode needs from your server:
 
@@ -89,15 +93,15 @@ jobs:
             API_AUDIENCE={audience}
 ```
 
-There are no secrets to set up, which also means it works on pull requests from forks. The build fails when a MUST check fails, the summary lands on the run page and each problem shows up as an annotation. If you have a known issue you can't fix today put its ID in `ignore` and it stays in the report without breaking the build.
+There are no secrets to set up so it also works on pull requests from forks. The build fails when a MUST check fails, the summary lands on the run page and each problem shows up as an annotation. If you have a known issue you can't fix today put its ID in `ignore` and it stays in the report without breaking the build.
 
 Not on GitHub? The CLI does the same job. It exits 0 when it's clean, 1 when a check failed and 2 when the scan couldn't run or didn't prove anything.
 
 ## Get the fix
 
-`doorman explain TOK-02` prints what a check means and working code for the TypeScript SDK, the Python SDK and FastMCP. The HTML report has the same code under each problem. They also handle the claim names Auth0 and Okta use (`azp` and `scp`). Those snippets aren't decoration: CI builds real servers out of them every week, scans them and then deletes the audience check to make sure Doorman still notices.
+`doorman explain TOK-02` prints what a check means and working code for the TypeScript SDK, the Python SDK and FastMCP. The HTML report has the same code under each problem and it handles the claim names Auth0 and Okta use (`azp` and `scp`). Those snippets aren't decoration either: CI builds real servers out of them every week, scans them and then deletes the audience check to make sure Doorman still notices.
 
-That last bug is worth a look even if you skip everything else. The Python SDK (v2) prints a warning at startup and then leaves its own audience check off unless you set `validate_token_resource=True`. FastMCP's `JWTVerifier` treats `audience` as optional. Forget it and a token for any other API from the same issuer works on your server too.
+The audience check is worth a look even if you skip everything else. The Python SDK (v2) prints a warning at startup and then leaves its own audience check off unless you set `validate_token_resource=True`, and FastMCP's `JWTVerifier` treats `audience` as optional. Forget it and a token for any other API from the same issuer works on your server too.
 
 ## Scan a server that's already running
 
@@ -120,7 +124,7 @@ This is also how you check your real authorization server since lab mode swaps i
 
 ## The report
 
-Add `--html report.html` to get a scorecard. It opens with one plain sentence on where you stand and a numbered "Fix these first" list. It's sorted so security holes come before anything that blocks clients, and those come before spec nitpicks. Below that every check is grouped by stage. Failures get a full card with the fix and the spec section, passes collapse to a single line, and the filter at the top flips between problems, everything, passed and skipped.
+Add `--html report.html` to get a scorecard. It opens with one plain sentence on where you stand and a numbered "Fix these first" list. It's sorted so security holes come before anything that blocks clients and those come before spec nitpicks. Below that every check is grouped by stage. Failures get a full card with the fix and the spec section, passes collapse to a single line, and the filter at the top flips between problems, everything, passed and skipped.
 
 Every finding carries the HTTP exchange behind it and a **Copy as curl** button. Forged tokens are Doorman's own so they're included in full, which means you can paste the command and watch your server accept a token with no signature. Real tokens show up as `$DOORMAN_TOKEN` so the report is fine to attach to a ticket.
 
@@ -128,7 +132,7 @@ The terminal gets the same treatment: one line per stage when it's clean, detail
 
 ## What it checks
 
-Doorman gives two verdicts before the letter grade because they answer different questions. **Can clients connect?** fails when a spec-compliant client would stop before login. **Is the door locked?** fails when a token that should have been rejected got through. A server can be a yes on the first and a hard no on the second, and that combination is the scary one.
+Doorman gives two verdicts before the letter grade because they answer different questions. **Can clients connect?** fails when a spec-compliant client would stop before login. **Is the door locked?** fails when a token that should have been rejected got through. A server can be a yes on the first and a hard no on the second and that combination is the scary one.
 
 ### Front door
 
@@ -179,9 +183,9 @@ Discovery follows the spec's order: RFC 8414 with path insertion first and then 
 | TOK-05 | SHOULD | Rejections carry `error="invalid_token"` |
 | TOK-06 | SHOULD | A malformed token doesn't cause a 5xx |
 
-Each probe goes out with the same request body that got a 401 with no token, so the interesting part is what comes back. A 401 is a pass. A 403, a redirect or a 400 that still carries a Bearer challenge counts as rejected with the wrong status code and gets a warning. A 2xx means the token got in. The tricky case is a 4xx with no challenge, which usually means the token passed auth and the server then choked on the protocol version, so Doorman resends it in the older request shape to find out. If that doesn't settle it, you get a failure that says so instead of a confident wrong answer.
+Each probe goes out with the same request body that got a 401 with no token, so the interesting part is what comes back. A 401 is a pass. A 403, a redirect or a 400 that still carries a Bearer challenge counts as rejected with the wrong status code and gets a warning. A 2xx means the token got in. The tricky case is a 4xx with no challenge, which usually means the token passed auth and the server then choked on the protocol version, so Doorman resends it in the older request shape to find out. If that doesn't settle it you get a failure that says so instead of a confident wrong answer.
 
-When you pass a real token the forged ones copy its claims, so the signature is the only thing wrong with them. Without one they're aimed at the advertised issuer and resource URL. A server that expects an API identifier in `aud` (common with Auth0 APIs) rejects those for the wrong reason, which is a good reason to pass `--token`.
+When you pass a real token the forged ones copy its claims, so the signature is the only thing wrong with them. Without one they're aimed at the advertised issuer and resource URL. A server that expects an API identifier in `aud` (common with Auth0 APIs) rejects those for the wrong reason, so pass `--token` if that's you.
 
 ### Well signed but still wrong (lab mode)
 
@@ -201,12 +205,12 @@ These need a token signed by a key your server trusts, so they only run in lab m
 
 | ID | Level | Check |
 |---|---|---|
-| AUTH-01 | INFO | Your real token works (sanity check for the rest) |
+| AUTH-01 | INFO | A valid token gets in, either yours or the lab's good one (sanity check for the rest) |
 | AUTH-02 | MUST | The same token sent as `?access_token=` with no header is ignored, per OAuth 2.1 Section 5.1 |
 | AUTH-03 | MUST | A token for a **different** API is rejected |
 | AUTH-04 | INFO | Your token's `aud` names this server |
 
-AUTH-03 is the one worth the setup. The spec forbids accepting tokens that weren't issued for your server, and the easiest way to get that wrong is checking the signature and issuer but never looking at `aud`. Then any token from the same tenant works on your MCP server, including one a user handed to a totally unrelated app. Lab mode does this for you. On a running server get a token from the same authorization server for a different API (a client credentials token for another audience works fine) and pass it as `--foreign-token`. Doorman tells you if the two tokens share an audience, since that would make the test meaningless.
+AUTH-03 is the one worth the setup. The spec forbids accepting tokens that weren't issued for your server, and the easiest way to get that wrong is checking the signature and issuer but never looking at `aud`. Then any token from the same tenant works on your MCP server, including one a user handed to a totally unrelated app. Lab mode does this for you. On a running server get a token from the same authorization server for a different API (a client credentials token for another audience works fine) and pass it as `--foreign-token`. Doorman tells you if the two tokens share an audience since that would make the test meaningless.
 
 ## Grading
 
@@ -235,11 +239,11 @@ The official [MCP conformance suite](https://github.com/modelcontextprotocol/con
 
 ## What it can't see
 
-Doorman is black box so it only knows what the server and authorization server say over HTTP. It doesn't test whether your authorization server enforces exact redirect URI matching, rotates refresh tokens for public clients, actually puts the `resource` parameter into `aud` or returns 403 with the right scopes on a step-up challenge. Those need a full OAuth flow or a code review. A clean report means the door is locked against the obvious tricks, not that the building is secure.
+Doorman is black box so it only knows what the server and authorization server say over HTTP. It doesn't test whether your authorization server enforces exact redirect URI matching, rotates refresh tokens for public clients, actually puts the `resource` parameter into `aud` or returns 403 with the right scopes on a step-up challenge. Those need a full OAuth flow or a code review. A clean report means the door is locked against the obvious tricks and not that the building is secure.
 
 ## Be nice
 
-Only scan servers you own or have permission to test. Active mode sends up to eight deliberately invalid tokens one at a time with a short pause between them (a couple more if a response needs a second look). That's less traffic than one user fumbling a login, but it's still someone else's door. Use `--passive` on anything that isn't yours. Lab mode only talks to the server it started.
+Only scan servers you own or have permission to test. Active mode sends up to eight deliberately invalid tokens one at a time with a short pause between them (a couple more if a response needs a second look). That's less traffic than one user fumbling a login but it's still someone else's door. Use `--passive` on anything that isn't yours. Lab mode only talks to the server it started.
 
 ## Security
 

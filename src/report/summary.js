@@ -34,7 +34,7 @@ export function headline(report) {
     return "This server answered without asking for a token. If it's meant to be public that's fine. Otherwise nothing else here matters until auth is switched on.";
   }
   if (critical) {
-    return `${verdicts.connect === 'yes' ? 'Clients can connect, but' : "Clients can't connect yet, and"} a token that should have been rejected got in. Fix ${first.id} before anything else.`;
+    return `${verdicts.connect === 'yes' ? 'Clients can connect but' : "Clients can't connect yet and"} a token that should have been rejected got in. Fix ${first.id} before anything else.`;
   }
   if (verdicts.connect === 'no') {
     const blockers = fails.filter((f) => f.rank <= 1).length;
@@ -43,7 +43,7 @@ export function headline(report) {
       : `Spec-compliant clients will stop before login. There are ${blockers} blocking issues, starting with ${first.id}.`;
   }
   if (verdicts.locked === 'unclear') {
-    return `Clients can connect, but one token got an answer that might mean it was accepted. ${first.id} explains how to confirm.`;
+    return `Clients can connect but one token got an answer that might mean it was accepted. ${first.id} explains how to confirm.`;
   }
   const lockedNote = verdicts.locked === 'yes' ? 'every forged token was turned away' : 'the token probes did not run';
   if (fails.length) return `Clients can connect and ${lockedNote}. ${more(fails.length, 'smaller issue')}${warns ? ` and ${more(warns, 'warning')}` : ''} left to tidy up.`;

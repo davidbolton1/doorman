@@ -75,7 +75,7 @@ function startServer(command, env, onLog) {
  */
 export async function lab(target, opts = {}) {
   const { command, audience, scope, env = {}, issuerPort = 0, issuerHost, issuerUrl, waitMs = 30000, onReady, onServerLog, ...scanOpts } = opts;
-  if (issuerUrl && !issuerPort) throw new Error('--issuer-url needs --issuer-port too, so the URL your server uses points at the port Doorman listens on.');
+  if (issuerUrl && !issuerPort) throw new Error('--issuer-url needs --issuer-port too so the URL your server uses points at the port Doorman listens on.');
   let url;
   try { url = new URL(target); } catch { throw new Error(`Not a valid URL: ${target}`); }
   if (command && await answers(url.href)) throw new Error(`Something is already answering at ${target}. Stop it first so Doorman tests the server it starts.`);

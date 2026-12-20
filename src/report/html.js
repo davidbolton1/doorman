@@ -116,12 +116,12 @@ export function renderHtml(report) {
     ? ['neutral', 'No auth required', 'The server answered without asking for a token.']
     : v.connect === 'yes'
       ? ['good', 'Yes', 'Discovery, metadata and PKCE all line up.']
-      : ['bad', 'No', 'A blocking check failed, so spec-compliant clients stop before login.'];
+      : ['bad', 'No', 'A blocking check failed so spec-compliant clients stop before login.'];
   const lockedCard = {
     yes: ['good', 'Yes', 'Every forged and broken token was turned away.'],
     no: ['bad', 'No', 'A forged, misdirected or misplaced token got in.'],
     unclear: ['warn', 'Unclear', 'A token got an answer that might mean it was accepted.'],
-    unknown: ['neutral', 'Not tested', report.setupProblem ? 'Your server turned away a valid token too, so this run proves nothing yet.' : report.mode.passive ? 'Passive mode, so no tokens were sent.' : "Token probes couldn't run without a 401 baseline."],
+    unknown: ['neutral', 'Not tested', report.setupProblem ? 'Your server turned away a valid token too so this run proves nothing yet.' : report.mode.passive ? 'Passive mode so no tokens were sent.' : "Token probes couldn't run without a 401 baseline."],
   }[v.locked];
   const vcard = (q, [tone, word, why]) => `<div class="vcard ${tone}"><div class="q">${q}</div><div class="v">${word}</div><p class="why">${why}</p></div>`;
 
@@ -150,7 +150,7 @@ export function renderHtml(report) {
     report.discovered.prmUrl ? ['Resource metadata', `<code>${esc(report.discovered.prmUrl)}</code> <span class="muted">via ${esc(report.discovered.prmVia)}</span>`] : null,
     ...(report.discovered.authorizationServers || []).map((a) => ['Authorization server', `<code>${esc(a.issuer)}</code> <span class="muted">${a.kind === 'oidc' ? 'OIDC discovery' : 'RFC 8414'}</span>`]),
     ['Request shape', esc(report.discovered.probeShape ? `MCP ${report.discovered.probeShape}` : 'n/a')],
-    ['Traffic', `${report.transcript.length} requests in ${report.durationMs}ms. Real tokens and custom header values are scrubbed. ${report.mode.lab ? "Lab tokens are shown in full but their signing key was thrown away after the run, so a replay won't reproduce the result." : "Forged tokens are Doorman's own, so they're shown in full for replay."}`],
+    ['Traffic', `${report.transcript.length} requests in ${report.durationMs}ms. Real tokens and custom header values are scrubbed. ${report.mode.lab ? "Lab tokens are shown in full but their signing key was thrown away after the run so a replay won't reproduce the result." : "Forged tokens are Doorman's own so they're shown in full for replay."}`],
   ].filter(Boolean);
 
   const when = new Date(report.scannedAt);

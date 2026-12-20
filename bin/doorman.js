@@ -29,6 +29,7 @@ Lab options
   --issuer-port <port>   Fixed port for the login server. Default: any free one.
   --issuer-host <host>   Address to listen on. Default 127.0.0.1.
   --issuer-url <url>     How your server reaches it, when that's different (Docker).
+                         Needs --issuer-port.
   Leave out "-- <command>" to start the server yourself with the variables Doorman prints.
 
 Scan options

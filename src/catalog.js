@@ -146,7 +146,7 @@ export const CHECKS = {
     critical: true, group: 'tokens', level: 'MUST',
     title: 'HS256 token keyed with the public key is rejected (algorithm confusion)',
     ref: { label: 'MCP Security Considerations, Access Token Privilege Restriction', url: `${MCP_SEC}#access-token-privilege-restriction` },
-    fix: 'Pin the algorithm per key. A verifier that lets the token header pick HS256 will use your public RSA key as an HMAC secret, and anyone can sign with that.',
+    fix: 'Pin the algorithm per key. A verifier that lets the token header pick HS256 will use your public RSA key as an HMAC secret and anyone can sign with that.',
   },
   'TOK-05': {
     group: 'tokens', level: 'SHOULD',
@@ -176,7 +176,7 @@ export const CHECKS = {
     critical: true, group: 'lab', level: 'MUST',
     title: 'Token from a different issuer is rejected',
     ref: { label: 'RFC 9068 Section 4 (iss MUST exactly match)', url: 'https://datatracker.ietf.org/doc/html/rfc9068#section-4' },
-    fix: 'Compare iss to your issuer exactly. Some identity providers sign for many tenants with shared keys, so a good signature alone does not prove the token came from yours.',
+    fix: 'Compare iss to your issuer exactly. Some identity providers sign for many tenants with shared keys so a good signature alone does not prove the token came from yours.',
   },
   'LAB-04': {
     critical: true, group: 'lab', level: 'MUST',
@@ -188,7 +188,7 @@ export const CHECKS = {
     critical: true, group: 'lab', level: 'MUST',
     title: 'Token signed by an unknown key is rejected, even with a trusted kid',
     ref: { label: 'RFC 9068 Section 4 (signature MUST be validated)', url: 'https://datatracker.ietf.org/doc/html/rfc9068#section-4' },
-    fix: 'Use kid only to pick a key from the issuer JWKS, then verify against that key. A familiar kid proves nothing on its own.',
+    fix: 'Use kid only to pick a key from the issuer JWKS and then verify against that key. A familiar kid proves nothing on its own.',
   },
   'LAB-06': {
     critical: true, group: 'lab', level: 'MUST',
