@@ -6,10 +6,12 @@ import {
   decodeJwt, forgeNoneToken, forgeEmbeddedJwkToken, forgeAlgConfusionTokens, garbageToken, malformedToken,
 } from './jwt.js';
 
-export const TOOL_VERSION = '0.2.0';
+export const TOOL_VERSION = '1.0.0';
 const LEGACY_VERSION = '2025-11-25';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TOKEN_IDS = ['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', 'TOK-05', 'TOK-06', 'AUTH-01', 'AUTH-02', 'AUTH-03', 'AUTH-04'];
+const LAB_IDS = ['LAB-01', 'LAB-02', 'LAB-03', 'LAB-04', 'LAB-05', 'LAB-06', 'LAB-07'];
+const AS_IDS = ['AS-01', 'AS-02', 'AS-03', 'AS-04', 'AS-05', 'AS-06', 'AS-07', 'AS-08'];
 const META_IDS = ['PRM-01', 'PRM-02', 'PRM-03', 'PRM-04', 'PRM-05', 'PRM-06', 'AS-01', 'AS-02', 'AS-03', 'AS-04', 'AS-05', 'AS-06', 'AS-07', 'AS-08'];
 
 export function probeShapes() {
@@ -87,8 +89,9 @@ const isJsonObject = (r) => r.ok && r.status === 200 && r.json && typeof r.json 
 
 export async function scan(target, opts = {}) {
   const {
-    token, foreignToken, passive = false, timeoutMs = 10000, delayMs = 75, headers: extraHeaders = {}, onProgress = () => {},
+    passive = false, timeoutMs = 10000, delayMs = 75, headers: extraHeaders = {}, onProgress = () => {}, lab = null,
   } = opts;
+  let { token, foreignToken } = opts;
   const t = new Transcript();
   const results = new Map();
   const started = Date.now();
@@ -151,7 +154,7 @@ export async function scan(target, opts = {}) {
   }
 
   if (ctx.open) {
-    skip(['RS-02', 'RS-03', 'RS-04', ...META_IDS, ...TOKEN_IDS], 'Skipped because the server does not require a token.');
+    skip(['RS-02', 'RS-03', 'RS-04', ...META_IDS, ...TOKEN_IDS, ...LAB_IDS], 'Skipped because the server does not require a token.');
     return finish();
   }
 
@@ -208,13 +211,25 @@ export async function scan(target, opts = {}) {
 
   // ---- Token checks -------------------------------------------------------
   if (probe.status !== 401) {
-    skip(TOKEN_IDS, `Skipped because the no-token request got ${probe.status}, not 401, so there's no baseline to compare against.`);
+    skip([...TOKEN_IDS, ...LAB_IDS], `Skipped because the no-token request got ${probe.status}, not 401, so there's no baseline to compare against.`);
     return finish();
   }
+  if (lab) {
+    // Aim at what the server publishes about itself, unless the caller knows better.
+    const published = Array.isArray(ctx.prm?.scopes_supported) ? ctx.prm.scopes_supported.filter((x) => x !== 'offline_access').join(' ') : '';
+    ctx.labAim = {
+      audience: lab.audience || (typeof ctx.prm?.resource === 'string' ? ctx.prm.resource : target),
+      scope: lab.scope || published || challenge?.params.scope || '',
+    };
+    token = lab.mint.valid(ctx.labAim);
+    foreignToken = lab.mint.foreign(ctx.labAim);
+  } else skip(LAB_IDS, 'Needs tokens signed by a key your server trusts, so it only runs in lab mode (doorman lab).');
   // The real token goes first so forged tokens can copy its claims and so we know what "accepted" looks like.
   if (token) await checkRealTokenAccepted();
+  if (ctx.noControl) return finish();
   if (passive) skip(['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', 'TOK-05', 'TOK-06'], 'Skipped in passive mode.');
   else await checkForgedTokens();
+  if (lab && results.get('AUTH-01').status === 'pass') await checkLabTokens();
   if (token && results.get('AUTH-01')?.status === 'pass') await checkRealTokenRest();
   else if (!token) skip(['AUTH-01', 'AUTH-02', 'AUTH-03', 'AUTH-04'], 'Pass --token (and --foreign-token) to run these.');
 
@@ -291,6 +306,11 @@ export async function scan(target, opts = {}) {
       skip(['AS-01', 'AS-02', 'AS-03', 'AS-04', 'AS-05', 'AS-06', 'AS-07', 'AS-08'], 'Skipped because no usable authorization server was listed.');
       return;
     }
+    if (lab && ctx.authServers.includes(lab.issuer)) {
+      ctx.asMetadata.push({ issuer: lab.issuer, url: `${lab.issuer}/.well-known/oauth-authorization-server`, kind: 'oauth', metadata: lab.metadata });
+      skip(AS_IDS, "Skipped because this is Doorman's own lab issuer. Scan your deployed server to check the real one.");
+      return;
+    }
     const per = {};
     const add = (id, status, line, ev) => { (per[id] ||= []).push({ status, line, ev }); };
     const multi = ctx.authServers.length > 1;
@@ -360,7 +380,8 @@ export async function scan(target, opts = {}) {
     await sleep(delayMs);
     const headers = { ...shape.headers };
     if (authValue) headers.authorization = authValue;
-    return req(url, { method: 'POST', headers, body: shape.body, label, reveal, authVar });
+    // Lab tokens are signed by a key that stops existing when the scan ends, so they're safe to show.
+    return req(url, { method: 'POST', headers, body: shape.body, label, reveal: reveal || Boolean(lab), authVar: lab ? null : authVar });
   }
 
   // Decides whether a token that should have been rejected got through.
@@ -403,14 +424,14 @@ export async function scan(target, opts = {}) {
     const forged = real
       ? { issuer: real.iss ?? issuer, audience: real.aud ?? resource, scope: real.scope }
       : { issuer, audience: resource };
-    ctx.forgedFrom = real ? 'your real token' : 'the advertised issuer and resource';
+    ctx.forgedFrom = lab ? 'a valid lab token' : real ? 'your real token' : 'the advertised issuer and resource';
     const responses = [];
     const run = async (id, authValue, label, what) => {
       const r = await probeWith(authValue, label, { reveal: true });
       await judgeRejection(id, r, what, authValue, { reveal: true });
       responses.push(r);
     };
-    const mirror = real ? " (with your real token's claims)" : ' (with the right iss and aud)';
+    const mirror = real && !lab ? " (with your real token's claims)" : ' (with the right iss and aud)';
 
     await run('TOK-01', `Bearer ${garbageToken()}`, 'Random garbage bearer token', 'A random garbage token');
     await run('TOK-02', `Bearer ${forgeNoneToken(forged)}`, `Unsigned JWT (alg none)${mirror}`, `An unsigned alg "none" JWT${mirror}`);
@@ -434,9 +455,11 @@ export async function scan(target, opts = {}) {
   }
 
   async function probeAlgConfusion(forged, mirror) {
-    const jwksUri = ctx.asMetadata[0]?.metadata?.jwks_uri;
+    const jwksUri = lab ? lab.metadata.jwks_uri : ctx.asMetadata[0]?.metadata?.jwks_uri;
     if (!jwksUri) { set('TOK-04', 'skip', 'No jwks_uri in authorization server metadata, so there is no public key to confuse.'); return null; }
-    const jr = await getJson(jwksUri, 'Issuer JWKS (for algorithm confusion probe)');
+    const jr = lab
+      ? { ok: true, json: { keys: [lab.publicJwk] } }
+      : await getJson(jwksUri, 'Issuer JWKS (for algorithm confusion probe)');
     const keys = (jr.ok && Array.isArray(jr.json?.keys) ? jr.json.keys : []).filter((k) => k.kty === 'RSA').slice(0, 2);
     if (!keys.length) { set('TOK-04', 'skip', "JWKS has no RSA keys, so RS256/HS256 confusion doesn't apply.", jr.idx); return null; }
     let last = null; let lastAuth = null;
@@ -452,13 +475,28 @@ export async function scan(target, opts = {}) {
     }
     if (!last) { set('TOK-04', 'skip', 'Could not build a key from the JWKS.', jr.idx); return null; }
     await judgeRejection('TOK-04', last, `An HS256 token signed with your public RSA key as the HMAC secret${mirror}`, lastAuth, { reveal: true });
-    results.get('TOK-04').evidence.unshift(jr.idx);
+    if (jr.idx !== undefined) results.get('TOK-04').evidence.unshift(jr.idx);
     return last;
   }
 
   async function checkRealTokenAccepted() {
-    const r1 = await probeWith(`Bearer ${token}`, 'Supplied valid token (header)', { authVar: '$DOORMAN_TOKEN' });
-    if (!r1.ok || r1.status === 401 || r1.status === 403) {
+    const label = lab ? 'Valid lab token (header)' : 'Supplied valid token (header)';
+    let r1 = await probeWith(`Bearer ${token}`, label, { authVar: '$DOORMAN_TOKEN' });
+    // A 4xx with no challenge usually means auth passed and the server wants the other protocol version.
+    // If the other request shape gets a clean success, use it for everything that follows.
+    if (r1.ok && r1.status >= 400 && r1.status < 500 && ![401, 403].includes(r1.status) && !bearerChallenge(r1.headers.get('www-authenticate'))) {
+      const other = probeShapes().find((x) => x.name !== ctx.probeShape.name);
+      const retry = await probeWith(`Bearer ${token}`, `${label}, ${other.name} request shape`, { authVar: '$DOORMAN_TOKEN', shape: other });
+      if (retry.ok && retry.status >= 200 && retry.status < 300) { ctx.probeShape = other; r1 = retry; }
+    }
+    const refused = r1.ok && Boolean(bearerChallenge(r1.headers.get('www-authenticate')));
+    if (!r1.ok || r1.status === 401 || r1.status === 403 || (lab && (refused || r1.status >= 500))) {
+      if (lab) {
+        set('AUTH-01', 'fail', r1.ok ? labTokenRefused(r1) : `Request failed: ${r1.error}`, r1.idx);
+        ctx.noControl = true;
+        skip([...TOKEN_IDS, ...LAB_IDS], "Skipped because your server also turned away a valid token, so a rejection here wouldn't prove anything.");
+        return;
+      }
       set('AUTH-01', 'fail', r1.ok ? `Your token got ${r1.status}. It may be expired, for another audience or missing scopes, so the other real-token checks were skipped.` : `Request failed: ${r1.error}`, r1.idx);
       skip(['AUTH-02', 'AUTH-03', 'AUTH-04'], 'Skipped because the supplied token was not accepted.');
       return;
@@ -466,15 +504,53 @@ export async function scan(target, opts = {}) {
     ctx.acceptedStatus = r1.status;
     const jwt = decodeJwt(token);
     if (jwt) ctx.realClaims = jwt.payload;
-    set('AUTH-01', 'pass', `Your token got ${r1.status}.${jwt ? ' Forged tokens will copy its claims so only the signature differs.' : ''}`, r1.idx);
+    if (lab) set('AUTH-01', 'pass', `A valid token from the lab issuer got ${r1.status}, so the rejections below mean something.`, r1.idx);
+    else set('AUTH-01', 'pass', `Your token got ${r1.status}.${jwt ? ' Forged tokens will copy its claims so only the signature differs.' : ''}`, r1.idx);
+  }
+
+  // A server that rejects everything would ace every forged-token check, so a refused valid token is a
+  // setup problem to explain and never a clean bill of health.
+  function labTokenRefused(r) {
+    const { hits } = lab;
+    const err = bearerChallenge(r.headers.get('www-authenticate'))?.params;
+    const said = err?.error ? ` It said ${err.error}${err.error_description ? `, "${err.error_description}"` : ''}.` : '';
+    const head = `A valid token from the lab issuer got ${r.status}.${said}`;
+    if (r.status >= 500) return `${head} Your server errored on a good token, so check its logs (--server-logs shows them).`;
+    if (r.status === 403) return `${head} That usually means a missing scope. Doorman asked for "${ctx.labAim.scope || 'none'}", so pass --scope with what your server wants.`;
+    if (!hits.metadata && !hits.jwks && !hits.introspect) {
+      return `${head} Your server never contacted the lab issuer, so it's probably still pointed at your real one. Make it read ${lab.issuer} from DOORMAN_ISSUER or map your own variable with --env MY_ISSUER={issuer}.`;
+    }
+    if (!hits.jwks && !hits.introspect) return `${head} Your server read the lab issuer's metadata but never fetched its keys or called introspection, so check how it loads signing keys.`;
+    return `${head} Your server did fetch keys from the lab issuer, so the audience is the likely mismatch. The token's aud was "${ctx.labAim.audience}". If your server expects something else pass --audience.`;
+  }
+
+  async function checkLabTokens() {
+    const probes = [
+      ['LAB-01', 'expired', 'Expired token', 'A correctly signed token that expired an hour ago'],
+      ['LAB-02', 'notYetValid', 'Token not valid yet', "A correctly signed token that isn't valid for another hour"],
+      ['LAB-03', 'wrongIssuer', 'Token with a different iss', 'A correctly signed token that names a different issuer'],
+      ['LAB-04', 'tampered', 'Token with edited claims', 'A token whose sub was edited after signing'],
+      ['LAB-05', 'unknownKey', 'Trusted kid, unknown key', 'A token that claims a trusted kid but was signed by another key'],
+      ['LAB-06', 'attackerJku', 'Token with attacker jku', 'A token pointing at its own key URL'],
+      ['LAB-07', 'noAudience', 'Token with no aud', 'A correctly signed token with no audience'],
+    ];
+    for (const [id, kind, label, what] of probes) {
+      const before = lab.hits.attackerKeys;
+      const auth = `Bearer ${lab.mint[kind](ctx.labAim)}`;
+      const r = await probeWith(auth, label);
+      await judgeRejection(id, r, what, auth);
+      if (id === 'LAB-06' && lab.hits.attackerKeys > before && results.get(id).status === 'pass') {
+        set(id, 'warn', 'The token was rejected, but your server fetched the key URL it pointed at first. Anyone can use that to make your server request a URL of their choosing (SSRF).', r.idx);
+      }
+    }
   }
 
   async function checkRealTokenRest() {
     const q = new URL(target);
     q.searchParams.set('access_token', token);
     const r2 = await probeWith(null, 'Supplied valid token in query string only', { url: q.toString(), authVar: '$DOORMAN_TOKEN' });
-    if (r2.ok && r2.status === 401) set('AUTH-02', 'pass', 'Your valid token sent as ?access_token= with no header got 401.', r2.idx);
-    else await judgeRejection('AUTH-02', r2, 'Your valid token sent as ?access_token= with no header', null, { url: q.toString(), authVar: '$DOORMAN_TOKEN' });
+    if (r2.ok && r2.status === 401) set('AUTH-02', 'pass', `${lab ? 'A' : 'Your'} valid token sent as ?access_token= with no header got 401.`, r2.idx);
+    else await judgeRejection('AUTH-02', r2, 'A valid token sent as ?access_token= with no header', null, { url: q.toString(), authVar: '$DOORMAN_TOKEN' });
 
     if (foreignToken) {
       const r3 = await probeWith(`Bearer ${foreignToken}`, 'Token issued for a different audience', { authVar: '$DOORMAN_FOREIGN_TOKEN' });
@@ -513,7 +589,7 @@ export async function scan(target, opts = {}) {
       target,
       scannedAt: new Date(started).toISOString(),
       durationMs: Date.now() - started,
-      mode: { passive, authenticated: Boolean(token), foreignToken: Boolean(foreignToken), forgedFrom: ctx.forgedFrom || null },
+      mode: { passive, lab: Boolean(lab), authenticated: Boolean(token), foreignToken: Boolean(foreignToken), forgedFrom: ctx.forgedFrom || null },
       discovered: {
         open: ctx.open,
         probeShape: ctx.probeShape?.name,
@@ -523,13 +599,14 @@ export async function scan(target, opts = {}) {
         authorizationServers: ctx.asMetadata.map(({ issuer, url, kind }) => ({ issuer, url, kind })),
       },
       results: ordered,
-      score: score(ordered),
+      setupProblem: ctx.noControl ? results.get('AUTH-01').detail : null,
+      score: score(ordered, { noControl: ctx.noControl }),
       transcript: t.entries,
     };
   }
 }
 
-export function score(results) {
+export function score(results, { noControl = false } = {}) {
   let points = 100;
   let critical = false;
   let blocking = false;
@@ -548,8 +625,8 @@ export function score(results) {
   const open = results.find((r) => r.id === 'RS-01')?.status === 'fail' && results.every((r) => r.id === 'RS-01' || r.id === 'RS-05' || r.status === 'skip');
   if (blocking && 'ABC'.includes(grade)) grade = 'D';
   if (critical) grade = 'F';
-  if (open) grade = 'N/A';
-  const tokenIds = ['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', 'AUTH-02', 'AUTH-03'];
+  if (open || noControl) grade = 'N/A';
+  const tokenIds = ['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', ...LAB_IDS, 'AUTH-02', 'AUTH-03'];
   const tokenRan = results.some((r) => tokenIds.includes(r.id) && r.status !== 'skip');
   const unsure = results.some((r) => tokenIds.includes(r.id) && r.status === 'fail' && r.critical === false);
   const verdicts = {

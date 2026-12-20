@@ -1,0 +1,106 @@
+// Lab mode: start a throwaway issuer, start your server pointed at it, scan, clean up.
+import { spawn } from 'node:child_process';
+import { startIssuer } from './issuer.js';
+import { scan } from './scan.js';
+import { isLocalhost } from './http.js';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function answers(url, timeoutMs = 2000) {
+  try {
+    const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
+    r.body?.cancel().catch(() => {});
+    return true;
+  } catch { return false; }
+}
+
+// Variables the server under test gets. --env adds aliases for whatever names it already uses.
+export function labEnv(issuer, target, audience, extra = {}) {
+  const vars = {
+    issuer: issuer.issuer,
+    jwks: issuer.metadata.jwks_uri,
+    introspection: issuer.metadata.introspection_endpoint,
+    audience,
+    url: target,
+  };
+  const env = {
+    DOORMAN_ISSUER: vars.issuer,
+    DOORMAN_JWKS_URI: vars.jwks,
+    DOORMAN_INTROSPECTION_URL: vars.introspection,
+    DOORMAN_AUDIENCE: vars.audience,
+  };
+  for (const [k, v] of Object.entries(extra)) {
+    env[k] = v.replace(/\{(\w+)\}/g, (m, name) => {
+      if (!(name in vars)) throw new Error(`Unknown placeholder ${m} in --env ${k}. Use one of ${Object.keys(vars).map((x) => `{${x}}`).join(', ')}.`);
+      return vars[name];
+    });
+  }
+  return env;
+}
+
+function startServer(command, env, onLog) {
+  const shell = typeof command === 'string';
+  const win = process.platform === 'win32';
+  const child = spawn(shell ? command : command[0], shell ? [] : command.slice(1), {
+    env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], shell: shell || win, detached: !win,
+  });
+  const state = { exited: null, log: '' };
+  const keep = (b) => { state.log = (state.log + b).slice(-8000); onLog?.(String(b)); };
+  child.stdout.on('data', keep);
+  child.stderr.on('data', keep);
+  child.on('error', (e) => { state.exited = e.message; });
+  child.on('exit', (code, sig) => { state.exited ??= sig ? `signal ${sig}` : `exit code ${code}`; });
+  // npm start and friends spawn children of their own, so stop the whole group.
+  const signal = (sig) => {
+    try { if (win) spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); else process.kill(-child.pid, sig); } catch { /* already gone */ }
+  };
+  return {
+    state,
+    stop: async () => {
+      if (!child.pid) return;
+      signal('SIGTERM');
+      for (let i = 0; i < 20 && state.exited === null; i++) await sleep(100);
+      signal('SIGKILL');
+    },
+    killNow: () => signal('SIGKILL'),
+  };
+}
+
+/**
+ * @param {string} target  MCP endpoint of the server under test
+ * @param {object} opts    command (string or argv), audience, scope, env, issuerPort, issuerHost, issuerUrl,
+ *                         waitMs, onReady({ env, issuer }), onServerLog, plus anything scan() takes
+ */
+export async function lab(target, opts = {}) {
+  const { command, audience, scope, env = {}, issuerPort = 0, issuerHost, issuerUrl, waitMs = 30000, onReady, onServerLog, ...scanOpts } = opts;
+  let url;
+  try { url = new URL(target); } catch { throw new Error(`Not a valid URL: ${target}`); }
+  if (command && await answers(url.href)) throw new Error(`Something is already answering at ${target}. Stop it first so Doorman tests the server it starts.`);
+
+  const issuer = await startIssuer({ port: issuerPort, host: issuerHost, publicUrl: issuerUrl });
+  let server = null;
+  const bail = () => { server?.killNow(); process.exit(130); };
+  process.once('SIGINT', bail);
+  process.once('SIGTERM', bail);
+  try {
+    const vars = labEnv(issuer, target, audience || target, env);
+    onReady?.({ env: vars, issuer: issuer.issuer });
+    if (command) server = startServer(command, vars, onServerLog);
+
+    const deadline = Date.now() + waitMs;
+    const tail = () => (server?.state.log.trim() ? `\n\nLast output from your server:\n${server.state.log.trim().split('\n').slice(-15).join('\n')}` : '');
+    while (!await answers(url.href)) {
+      if (server?.state.exited) throw new Error(`Your server stopped before it answered (${server.state.exited}).${tail()}`);
+      if (Date.now() > deadline) throw new Error(`Nothing answered at ${target} within ${Math.round(waitMs / 1000)}s.${tail()}`);
+      await sleep(200);
+    }
+    const report = await scan(target, { delayMs: 0, ...scanOpts, lab: { ...issuer, audience, scope } });
+    report.mode.localTarget = isLocalhost(target);
+    return report;
+  } finally {
+    process.off('SIGINT', bail);
+    process.off('SIGTERM', bail);
+    await server?.stop();
+    await issuer.close();
+  }
+}

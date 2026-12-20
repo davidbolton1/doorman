@@ -1,4 +1,5 @@
 import { CHECKS, GROUPS } from '../catalog.js';
+import { recipeFor } from '../recipes.js';
 import { headline, fixList, RANK_LABEL } from './summary.js';
 
 const paint = (on) => {
@@ -29,7 +30,7 @@ export function renderTerminal(report, { color = true, verbose = false, width = 
   const w = Math.min(width, 110);
 
   out.push('');
-  out.push(`${bold('Doorman')} ${dim(`· MCP auth check · spec ${report.specVersion}`)}`);
+  out.push(`${bold('Doorman')} ${dim(`· MCP auth check · spec ${report.specVersion}${report.mode.lab ? ' · lab mode' : ''}`)}`);
   out.push(`${dim('Target')} ${report.target}`);
   out.push('');
 
@@ -40,7 +41,7 @@ export function renderTerminal(report, { color = true, verbose = false, width = 
     const passed = rows.filter((r) => r.status === 'pass' || r.status === 'info');
 
     if (!verbose && !ran.length) {
-      const why = rows[0]?.detail?.startsWith('Pass --token') ? 'pass --token to run' : rows[0]?.detail?.replace(/^Skipped because /, '').replace(/\.$/, '') || 'skipped';
+      const why = rows[0]?.detail?.startsWith('Pass --token') ? 'pass --token to run' : group === 'lab' && !report.mode.lab && !report.discovered.open ? 'runs in lab mode' : rows[0]?.detail?.startsWith('Skipped because this is Doorman') ? 'using the lab issuer' : rows[0]?.detail?.replace(/^Skipped because /, '').replace(/\.$/, '') || 'skipped';
       out.push(`${icon.skip} ${dim(label.padEnd(30))}${dim(`skipped, ${why}`)}`);
       continue;
     }
@@ -70,7 +71,7 @@ export function renderTerminal(report, { color = true, verbose = false, width = 
   const gradeColor = g === 'A' ? green : g === 'B' || g === 'C' ? yellow : g === 'N/A' ? cyan : red;
   const connect = { yes: green('yes'), no: red('no'), open: cyan('no auth required') }[score.verdicts.connect];
   const locked = { yes: green('yes'), no: red(bold('NO')), unclear: yellow('unclear'), unknown: dim('not tested') }[score.verdicts.locked];
-  out.push(`${bold('Grade')} ${gradeColor(bold(g))} ${dim(`(${score.points}/100)`)}   ${bold('Clients can connect:')} ${connect}   ${bold('Door locked:')} ${locked}`);
+  out.push(`${bold('Grade')} ${gradeColor(bold(g))} ${g === 'N/A' ? '' : dim(`(${score.points}/100)`)}   ${bold('Clients can connect:')} ${connect}   ${bold('Door locked:')} ${locked}`);
   out.push(...wrap(headline(report), '', w));
 
   const fixes = fixList(report);
@@ -78,10 +79,12 @@ export function renderTerminal(report, { color = true, verbose = false, width = 
     out.push('');
     out.push(bold('Fix first'));
     fixes.slice(0, 5).forEach((f, i) => {
-      const tag = f.rank === 0 ? red(RANK_LABEL[0]) : f.rank <= 2 ? red(RANK_LABEL[f.rank]) : f.rank === 3 ? yellow(RANK_LABEL[3]) : dim(RANK_LABEL[4]);
+      const tag = f.rank === 0 ? red(RANK_LABEL[0]) : f.rank <= 2 ? red(RANK_LABEL[f.rank]) : f.rank === 3 ? yellow(RANK_LABEL[3]) : dim(RANK_LABEL[f.rank]);
       out.push(`  ${i + 1}. ${f.id.padEnd(7)} ${f.check.title} ${dim('·')} ${tag}`);
     });
     if (fixes.length > 5) out.push(dim(`     and ${fixes.length - 5} more`));
+    const coded = fixes.find((f) => recipeFor(f.id));
+    if (coded) out.push('', `${dim('Code to fix it:')} doorman explain ${coded.id}`);
   }
 
   out.push('');

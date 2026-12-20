@@ -1,0 +1,185 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:net';
+import { spawn, execFile } from 'node:child_process';
+import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { lab, labEnv } from '../src/lab.js';
+import { startIssuer } from '../src/issuer.js';
+import { CHECKS } from '../src/catalog.js';
+import { RECIPES, recipeFor } from '../src/recipes.js';
+import { renderHtml } from '../src/report/html.js';
+import { renderMarkdown } from '../src/report/markdown.js';
+import { renderTerminal } from '../src/report/terminal.js';
+
+const freePort = () => new Promise((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
+const command = [process.execPath, 'mocks/lab-server.js'];
+const flagged = (r) => r.results.filter((x) => x.status === 'fail' || x.status === 'warn').map((x) => `${x.id}:${x.status}`);
+const run = (file, args, env = {}) => new Promise((r) => execFile(process.execPath, [file, ...args], { env: { ...process.env, ...env } }, (e, stdout, stderr) => r({ code: e ? e.code : 0, stdout, stderr })));
+async function labWith(FLAW, opts = {}) {
+  const PORT = String(await freePort());
+  return lab(`http://127.0.0.1:${PORT}/mcp`, { command, ...opts, env: { PORT, FLAW, ...opts.env } });
+}
+
+// Same rule as the scan tests: each flaw trips exactly these checks and nothing else.
+const EXPECT = {
+  'none': ['A', []],
+  'no-exp': ['F', ['LAB-01:fail']],
+  'no-nbf': ['F', ['LAB-02:fail']],
+  'no-iss': ['F', ['LAB-03:fail']],
+  'trusts-kid': ['F', ['LAB-04:fail', 'LAB-05:fail']],
+  'trusts-jku': ['F', ['LAB-06:fail']],
+  'fetches-jku': ['A', ['LAB-06:warn']],
+  'optional-aud': ['F', ['LAB-07:fail']],
+  'introspection': ['A', []],
+  'introspection-no-aud': ['F', ['LAB-07:fail', 'AUTH-03:fail']],
+};
+for (const [flaw, [grade, want]] of Object.entries(EXPECT)) {
+  test(`lab flaw: ${flaw}`, async () => {
+    const r = await labWith(flaw);
+    assert.deepEqual(flagged(r), want);
+    assert.equal(r.score.grade, grade);
+    assert.equal(r.score.verdicts.locked, grade === 'F' ? 'no' : 'yes');
+    assert.equal(r.setupProblem, null);
+    for (const out of [renderHtml(r), renderMarkdown(r), renderTerminal(r, { color: false })]) assert.ok(out.length > 200);
+  });
+}
+
+// A server that refuses everything would pass every forged-token check. It must never look secure.
+for (const [flaw, hint] of [
+  ['rejects-everything', /audience is the likely mismatch/],
+  ['wrong-config', /never contacted the lab issuer/],
+  ['needs-scope', /missing a? ?scope|missing scope/],
+  ['errors', /errored on a good token/],
+]) {
+  test(`no verdict when the valid token is refused: ${flaw}`, async () => {
+    const r = await labWith(flaw);
+    assert.equal(r.score.grade, 'N/A');
+    assert.equal(r.score.verdicts.locked, 'unknown');
+    assert.match(r.setupProblem, hint);
+    assert.match(renderTerminal(r, { color: false }), /doesn't prove anything yet/);
+    assert.ok(r.results.filter((x) => /^(TOK|LAB)-/.test(x.id)).every((x) => x.status === 'skip'));
+  });
+}
+
+test('--scope fixes the scope case', async () => {
+  const r = await labWith('needs-scope', { scope: 'tools:read admin' });
+  assert.equal(r.score.grade, 'A');
+});
+
+test('server that dies on startup reports why, with its own output', async () => {
+  await assert.rejects(labWith('dies'), /stopped before it answered \(exit code 3\)[\s\S]*DATABASE_URL is not set/);
+});
+
+test('refuses to scan something that was already running on the port', async () => {
+  const s = (await import('node:http')).createServer((q, r) => r.end('hi'));
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  try { await assert.rejects(lab(`http://127.0.0.1:${s.address().port}/mcp`, { command }), /already answering/); } finally { s.close(); }
+});
+
+test('the server and everything it spawned are gone afterwards', { skip: process.platform === 'win32' }, async () => {
+  const PORT = String(await freePort());
+  await lab(`http://127.0.0.1:${PORT}/mcp`, { command: `"${process.execPath}" mocks/lab-server.js & wait`, env: { PORT } });
+  await assert.rejects(fetch(`http://127.0.0.1:${PORT}/mcp`));
+});
+
+test('--env placeholders', () => {
+  const issuer = { issuer: 'http://i', metadata: { jwks_uri: 'http://i/jwks', introspection_endpoint: 'http://i/introspect' } };
+  assert.equal(labEnv(issuer, 'http://t/mcp', 'aud', { AUTH0_DOMAIN: '{issuer}/', X: 'a{audience}b' }).AUTH0_DOMAIN, 'http://i/');
+  assert.throws(() => labEnv(issuer, 'http://t', 'a', { X: '{nope}' }), /Unknown placeholder \{nope\}/);
+});
+
+test('introspection answers like a real authorization server', async () => {
+  const i = await startIssuer();
+  try {
+    const ask = async (token) => (await (await fetch(i.metadata.introspection_endpoint, { method: 'POST', body: new URLSearchParams({ token }) })).json()).active;
+    const aim = { audience: 'https://me', scope: 'x' };
+    for (const k of ['valid', 'foreign', 'noAudience']) assert.equal(await ask(i.mint[k](aim)), true, k);
+    for (const k of ['expired', 'notYetValid', 'wrongIssuer', 'tampered', 'unknownKey', 'attackerJku']) assert.equal(await ask(i.mint[k](aim)), false, k);
+    assert.equal(await ask('junk'), false);
+  } finally { await i.close(); }
+});
+
+test('CLI lab: exit codes, --ignore and report files', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'doorman-'));
+  const go = async (flaw, ...extra) => {
+    const PORT = String(await freePort());
+    return run('bin/doorman.js', ['lab', `http://127.0.0.1:${PORT}/mcp`, ...extra, '--env', `PORT=${PORT}`, '--env', `FLAW=${flaw}`, '--', ...command]);
+  };
+  const clean = await go('none', '--html', join(dir, 'r.html'), '--json', join(dir, 'r.json'));
+  assert.equal(clean.code, 0, clean.stderr);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'r.json'))).mode.lab, true);
+  assert.ok(existsSync(join(dir, 'r.html')));
+  assert.equal((await go('no-exp')).code, 1);
+  assert.equal((await go('no-exp', '--ignore', 'lab-01')).code, 0);
+  assert.equal((await go('no-exp', '--fail-on', 'never')).code, 0);
+  assert.equal((await go('wrong-config')).code, 2, 'a run that proves nothing must not exit 0');
+});
+
+test('CLI lab without a command waits for a server you start yourself', async () => {
+  const PORT = String(await freePort());
+  const cli = spawn(process.execPath, ['bin/doorman.js', 'lab', `http://127.0.0.1:${PORT}/mcp`]);
+  let err = ''; let server;
+  cli.stderr.on('data', (b) => {
+    err += b;
+    if (!server && /DOORMAN_AUDIENCE=\S+\n/.test(err)) {
+      const env = Object.fromEntries([...err.matchAll(/(DOORMAN_\w+)=(\S+)/g)].map((m) => [m[1], m[2]]));
+      server = spawn(process.execPath, ['mocks/lab-server.js'], { env: { ...process.env, ...env, PORT } });
+    }
+  });
+  const code = await new Promise((r) => cli.on('exit', r));
+  server?.kill();
+  assert.equal(code, 0, err);
+});
+
+test('CLI explain and bad input', async () => {
+  const e = await run('bin/doorman.js', ['explain', 'tok-02']);
+  assert.equal(e.code, 0);
+  assert.match(e.stdout, /jwtVerify[\s\S]*PyJWKClient[\s\S]*FastMCP/);
+  for (const bad of [['explain', 'NOPE-1'], ['lab'], ['http://x', '--ignore', 'XX-01'], ['http://x', '--', 'npm', 'start'], ['lab', 'http://x', '--token', 'abc'], ['http://x', '--fail-on', 'maybe']]) {
+    const r = await run('bin/doorman.js', bad);
+    assert.equal(r.code, 2, bad.join(' '));
+    assert.ok(r.stderr.startsWith('doorman: '), r.stderr);
+  }
+});
+
+test('GitHub Action: outputs, summary, annotations and exit codes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'doorman-action-'));
+  const go = async (flaw, extra = {}) => {
+    const PORT = String(await freePort());
+    const files = { GITHUB_OUTPUT: join(dir, `${flaw}.out`), GITHUB_STEP_SUMMARY: join(dir, `${flaw}.md`) };
+    const r = await run('action/index.js', [], {
+      ...files, INPUT_URL: `http://127.0.0.1:${PORT}/mcp`, INPUT_COMMAND: `"${process.execPath}" mocks/lab-server.js`,
+      INPUT_ENV: `PORT=${PORT}\nFLAW=${flaw}`, INPUT_REPORT: join(dir, `${flaw}.html`), ...extra,
+    });
+    return { ...r, out: existsSync(files.GITHUB_OUTPUT) ? readFileSync(files.GITHUB_OUTPUT, 'utf8') : '', md: existsSync(files.GITHUB_STEP_SUMMARY) ? readFileSync(files.GITHUB_STEP_SUMMARY, 'utf8') : '' };
+  };
+  const ok = await go('none');
+  assert.equal(ok.code, 0, ok.stdout);
+  assert.match(ok.out, /grade=A\nlocked=yes\nconnect=yes\nfailed=\n/);
+  const bad = await go('optional-aud');
+  assert.equal(bad.code, 1);
+  assert.match(bad.stdout, /::error title=LAB-07/);
+  assert.match(bad.out, /failed=LAB-07/);
+  assert.match(bad.md, /Grade F[\s\S]*```python/);
+  const ignored = await go('optional-aud', { INPUT_IGNORE: 'LAB-07' });
+  assert.equal(ignored.code, 0);
+  assert.ok(!ignored.stdout.includes('::error'));
+  const broken = await go('wrong-config');
+  assert.equal(broken.code, 2);
+  assert.match(broken.stdout, /::error title=Doorman::/);
+  assert.equal((await run('action/index.js', [], { INPUT_URL: '' })).code, 2);
+});
+
+test('action.yml and the action agree on inputs', () => {
+  const yml = readFileSync('action.yml', 'utf8');
+  const declared = [...yml.slice(yml.indexOf('inputs:'), yml.indexOf('outputs:')).matchAll(/^ {2}([\w-]+):$/gm)].map((m) => m[1]).sort();
+  const used = [...new Set([...readFileSync('action/index.js', 'utf8').matchAll(/input\('([\w-]+)'\)/g)].map((m) => m[1]))].sort();
+  assert.deepEqual(used, declared);
+});
+
+test('every token and metadata check has code, and recipes only name real checks', () => {
+  for (const r of Object.values(RECIPES)) for (const id of r.checks) assert.ok(CHECKS[id], id);
+  for (const id of Object.keys(CHECKS).filter((x) => /^(TOK|LAB|PRM)-/.test(x))) assert.ok(recipeFor(id), id);
+});

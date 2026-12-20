@@ -8,7 +8,7 @@ const MCP_REG = `${MCP}/client-registration`;
 const MCP_SEC = `${MCP}/security-considerations`;
 
 // level: MUST | SHOULD | INFO
-// group: discovery | metadata | authserver | tokens | authenticated
+// group: discovery | metadata | authserver | tokens | lab | authenticated
 export const CHECKS = {
   'RS-01': {
     blocking: true, group: 'discovery', level: 'MUST',
@@ -160,6 +160,48 @@ export const CHECKS = {
     ref: { label: 'OAuth 2.1 Section 5.3', url: 'https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-5.3' },
     fix: 'Catch token parsing errors and return 401 instead of a 5xx.',
   },
+  'LAB-01': {
+    critical: true, group: 'lab', level: 'MUST',
+    title: 'Expired token is rejected',
+    ref: { label: 'RFC 9068 Section 4 (current time MUST be before exp)', url: 'https://datatracker.ietf.org/doc/html/rfc9068#section-4' },
+    fix: 'Check exp on every request and reject tokens that have no exp at all.',
+  },
+  'LAB-02': {
+    critical: true, group: 'lab', level: 'MUST',
+    title: 'Token that is not valid yet is rejected',
+    ref: { label: 'RFC 7519 Section 4.1.5', url: 'https://datatracker.ietf.org/doc/html/rfc7519#section-4.1.5' },
+    fix: 'Check nbf when it is present. A small clock skew allowance is fine and an hour is not.',
+  },
+  'LAB-03': {
+    critical: true, group: 'lab', level: 'MUST',
+    title: 'Token from a different issuer is rejected',
+    ref: { label: 'RFC 9068 Section 4 (iss MUST exactly match)', url: 'https://datatracker.ietf.org/doc/html/rfc9068#section-4' },
+    fix: 'Compare iss to your issuer exactly. Some identity providers sign for many tenants with shared keys, so a good signature alone does not prove the token came from yours.',
+  },
+  'LAB-04': {
+    critical: true, group: 'lab', level: 'MUST',
+    title: 'Token with edited claims is rejected',
+    ref: { label: 'RFC 9068 Section 4 (signature MUST be validated)', url: 'https://datatracker.ietf.org/doc/html/rfc9068#section-4' },
+    fix: 'Verify the signature over the token you received before you read anything out of it.',
+  },
+  'LAB-05': {
+    critical: true, group: 'lab', level: 'MUST',
+    title: 'Token signed by an unknown key is rejected, even with a trusted kid',
+    ref: { label: 'RFC 9068 Section 4 (signature MUST be validated)', url: 'https://datatracker.ietf.org/doc/html/rfc9068#section-4' },
+    fix: 'Use kid only to pick a key from the issuer JWKS, then verify against that key. A familiar kid proves nothing on its own.',
+  },
+  'LAB-06': {
+    critical: true, group: 'lab', level: 'MUST',
+    title: 'Key URL inside the token (jku) is ignored',
+    ref: { label: 'RFC 8725 Section 3.10', url: 'https://datatracker.ietf.org/doc/html/rfc8725#section-3.10' },
+    fix: 'Load keys from the issuer you configured and nowhere else. Following jku or x5u lets the caller pick the key and lets them make your server fetch any URL they like.',
+  },
+  'LAB-07': {
+    critical: true, group: 'lab', level: 'MUST',
+    title: 'Token with no audience is rejected',
+    ref: { label: 'MCP Security Considerations, Token Audience Binding', url: `${MCP_SEC}#token-audience-binding-and-validation` },
+    fix: 'Require aud instead of checking it only when it happens to be there.',
+  },
   'AUTH-01': {
     group: 'authenticated', level: 'INFO',
     title: 'Supplied valid token is accepted',
@@ -191,5 +233,6 @@ export const GROUPS = {
   metadata: 'Protected Resource Metadata',
   authserver: 'Authorization server',
   tokens: 'Forged and broken tokens',
+  lab: 'Well signed but still wrong',
   authenticated: 'Real token checks',
 };

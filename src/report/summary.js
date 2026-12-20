@@ -7,11 +7,11 @@ export function rankOf(result) {
   if (result.status === 'fail' && (result.critical ?? c.critical)) return 0;
   if (result.status === 'fail' && c.blocking) return 1;
   if (result.status === 'fail' && c.level === 'MUST') return 2;
-  if (result.status === 'fail') return 3;
+  if (result.status === 'fail') return c.level === 'INFO' ? 5 : 3;
   return 4; // warnings
 }
 
-export const RANK_LABEL = ['Security', 'Blocks clients', 'Spec MUST', 'Spec SHOULD', 'Warning'];
+export const RANK_LABEL = ['Security', 'Blocks clients', 'Spec MUST', 'Spec SHOULD', 'Warning', 'Setup'];
 
 export function fixList(report) {
   return report.results
@@ -27,8 +27,9 @@ export function headline(report) {
   const warns = fixes.length - fails.length;
   const first = fixes[0];
   const more = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const tokensSkipped = report.results.filter((r) => r.id.startsWith('AUTH-')).every((r) => r.status === 'skip');
+  const tokensSkipped = !report.mode.lab && report.results.filter((r) => r.id.startsWith('AUTH-')).every((r) => r.status === 'skip');
 
+  if (report.setupProblem) return `This run doesn't prove anything yet. ${report.setupProblem}`;
   if (verdicts.connect === 'open') {
     return "This server answered without asking for a token. If it's meant to be public that's fine. Otherwise nothing else here matters until auth is switched on.";
   }

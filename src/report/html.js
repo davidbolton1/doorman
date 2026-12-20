@@ -1,5 +1,6 @@
 import { CHECKS, GROUPS } from '../catalog.js';
 import { toCurl } from '../http.js';
+import { recipeFor } from '../recipes.js';
 import { headline, fixList, RANK_LABEL } from './summary.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -38,6 +39,15 @@ function evidenceBlock(report, idxs, { open = false } = {}) {
   return `<details class="evidence"${open ? ' open' : ''}><summary>Evidence and replay · ${what}</summary>${rows}</details>`;
 }
 
+function codeBlock(id) {
+  const r = recipeFor(id);
+  if (!r) return '';
+  return `<details class="evidence code"><summary>Show me the code</summary><p class="detail">${esc(r.why)}</p>${Object.entries(r.code).map(([name, code]) => `<div class="ex">
+  <div class="ex-head"><span class="ex-label">${esc(name)}</span><button type="button" class="copy" data-copy>Copy</button></div>
+  <pre class="req solo">${esc(code)}</pre>
+</div>`).join('')}</details>`;
+}
+
 function problemCard(report, r) {
   const def = CHECKS[r.id];
   return `<article class="check card ${r.status}" id="${r.id}" data-status="${r.status}">
@@ -48,6 +58,7 @@ function problemCard(report, r) {
   </div>
   <p class="detail">${esc(r.detail).replace(/\n/g, '<br>')}</p>
   <div class="fix"><span class="fix-label">How to fix</span><p>${esc(def.fix)}</p></div>
+  ${codeBlock(r.id)}
   <p class="ref"><a href="${esc(def.ref.url)}" target="_blank" rel="noopener">${esc(def.ref.label)} ↗</a></p>
   ${evidenceBlock(report, r.evidence)}
 </article>`;
@@ -110,7 +121,7 @@ export function renderHtml(report) {
     yes: ['good', 'Yes', 'Every forged and broken token was turned away.'],
     no: ['bad', 'No', 'A forged, misdirected or misplaced token got in.'],
     unclear: ['warn', 'Unclear', 'A token got an answer that might mean it was accepted.'],
-    unknown: ['neutral', 'Not tested', report.mode.passive ? 'Passive mode, so no tokens were sent.' : "Token probes couldn't run without a 401 baseline."],
+    unknown: ['neutral', 'Not tested', report.setupProblem ? 'Your server turned away a valid token too, so this run proves nothing yet.' : report.mode.passive ? 'Passive mode, so no tokens were sent.' : "Token probes couldn't run without a 401 baseline."],
   }[v.locked];
   const vcard = (q, [tone, word, why]) => `<div class="vcard ${tone}"><div class="q">${q}</div><div class="v">${word}</div><p class="why">${why}</p></div>`;
 
@@ -135,7 +146,7 @@ export function renderHtml(report) {
   const filterBtn = (f, label, count) => `<button type="button" data-filter="${f}" aria-pressed="false">${label} <span class="count">${count}</span></button>`;
 
   const facts = [
-    ['Mode', [report.mode.passive ? 'Passive, no forged tokens sent' : 'Active probes', report.mode.authenticated ? 'with a real token' : 'no real token', report.mode.forgedFrom ? `forged tokens built from ${report.mode.forgedFrom}` : null].filter(Boolean).join(' · ')],
+    ['Mode', [report.mode.lab ? 'Lab mode with a throwaway login server' : report.mode.passive ? 'Passive, no forged tokens sent' : 'Active probes', report.mode.lab ? null : report.mode.authenticated ? 'with a real token' : 'no real token', report.mode.forgedFrom ? `forged tokens built from ${report.mode.forgedFrom}` : null].filter(Boolean).join(' · ')],
     report.discovered.prmUrl ? ['Resource metadata', `<code>${esc(report.discovered.prmUrl)}</code> <span class="muted">via ${esc(report.discovered.prmVia)}</span>`] : null,
     ...(report.discovered.authorizationServers || []).map((a) => ['Authorization server', `<code>${esc(a.issuer)}</code> <span class="muted">${a.kind === 'oidc' ? 'OIDC discovery' : 'RFC 8414'}</span>`]),
     ['Request shape', esc(report.discovered.probeShape ? `MCP ${report.discovered.probeShape}` : 'n/a')],
@@ -265,6 +276,7 @@ details.evidence>summary{cursor:pointer;font-weight:700;color:var(--ink2);width:
 .copy:hover{border-color:var(--ink2)}.copy.done{color:var(--pass);border-color:var(--pass)}
 pre{font-family:var(--mono);font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-all;margin:0;padding:10px 12px;max-height:280px;overflow:auto}
 pre.req{background:#1d2127;color:#e8ecf1;border-radius:9px 9px 0 0}
+pre.solo{border-radius:9px;white-space:pre;word-break:normal;max-height:420px}
 pre.res{background:#2a2f37;color:#d6dbe2;border-radius:0 0 9px 9px}
 
 /* Filters */
@@ -322,7 +334,7 @@ footer a{color:var(--ink);font-weight:700}
     <p class="headline">${esc(headline(report))}</p>
     <div class="sub">MCP spec ${esc(report.specVersion)} · ${esc(when.toUTCString().replace(' GMT', ' UTC'))}</div>
   </div>
-  <div class="grade ${{ A: 'ga', B: 'gb', C: 'gc', D: 'gd', F: 'gf', 'N/A': 'gn' }[score.grade]}" role="img" aria-label="Grade ${esc(score.grade)}, ${score.points} out of 100"><span>${esc(score.grade)}</span><small>${score.points}/100</small></div>
+  <div class="grade ${{ A: 'ga', B: 'gb', C: 'gc', D: 'gd', F: 'gf', 'N/A': 'gn' }[score.grade]}" role="img" aria-label="Grade ${esc(score.grade)}${score.grade === 'N/A' ? '' : `, ${score.points} out of 100`}"><span>${esc(score.grade)}</span><small>${score.grade === 'N/A' ? 'no grade' : `${score.points}/100`}</small></div>
   <div class="bar"><div class="segs">${seg}</div><div class="legend">${legend}</div></div>
 </header>
 

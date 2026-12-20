@@ -1,13 +1,14 @@
 {
-  "name": "mcp-doorman",
-  "version": "0.2.0",
-  "description": "Checks whether your MCP server actually checks IDs at the door. Black-box conformance and security scan for MCP authorization (spec 2026-07-28).",
+  "name": "mcp-doorcheck",
+  "version": "1.0.0",
+  "description": "Checks whether your MCP server actually checks IDs at the door. Tests MCP authorization with forged, expired and misdirected tokens against spec 2026-07-28.",
   "type": "module",
   "bin": {
     "doorman": "bin/doorman.js"
   },
   "exports": {
     ".": "./src/scan.js",
+    "./lab": "./src/lab.js",
     "./html": "./src/report/html.js",
     "./terminal": "./src/report/terminal.js",
     "./markdown": "./src/report/markdown.js"
@@ -20,7 +21,8 @@
   ],
   "scripts": {
     "test": "node --test",
-    "demo": "node scripts/demo.js"
+    "demo": "node scripts/demo.js",
+    "test:sdks": "node integration/run.js"
   },
   "engines": {
     "node": ">=20"

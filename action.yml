@@ -1,0 +1,50 @@
+name: Doorman MCP auth check
+description: Starts your MCP server against a throwaway login server, hands it forged, expired and misdirected tokens, and fails the build if any get in. No secrets needed.
+author: David Bolton
+branding:
+  icon: shield
+  color: red
+inputs:
+  url:
+    description: Your MCP endpoint, like http://127.0.0.1:3000/mcp
+    required: true
+  command:
+    description: Command that starts your server. Leave empty to scan a server that's already running.
+  audience:
+    description: The aud your server expects. Defaults to the resource it publishes.
+  scope:
+    description: Scopes to put in test tokens. Defaults to what your server publishes.
+  env:
+    description: Extra variables for your server, one NAME=value per line. {issuer}, {jwks}, {introspection}, {audience} and {url} get filled in.
+  token:
+    description: A real access token, for scanning a running server.
+  foreign-token:
+    description: A token for a different API from the same issuer, for scanning a running server.
+  passive:
+    description: Only read metadata and send no tokens. For scanning a running server.
+    default: 'false'
+  fail-on:
+    description: must, should or never
+    default: must
+  ignore:
+    description: Check IDs that shouldn't fail the build, like RS-04,PRM-04
+  wait:
+    description: Seconds to wait for your server to answer
+    default: '60'
+  report:
+    description: Where to write the HTML scorecard
+    default: doorman.html
+outputs:
+  grade:
+    description: A to F, or N/A
+  locked:
+    description: yes, no, unclear or unknown
+  connect:
+    description: yes, no or open
+  failed:
+    description: Comma separated IDs of every failed check
+  report:
+    description: Path to the HTML scorecard
+runs:
+  using: node24
+  main: action/index.js

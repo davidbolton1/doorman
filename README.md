@@ -6,23 +6,75 @@ Your MCP server can connect to Claude, show a nice login screen and list its too
 
 It also checks the boring half that breaks interoperability: Protected Resource Metadata, authorization server discovery, PKCE advertising and client registration. Those are usually why a server works in one client and fails in another.
 
-Every check is pinned to the [MCP 2026-07-28 authorization spec](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) or the RFC it points to, and every finding in the report links to that section and shows the HTTP exchange that proves it.
-
-```
-$ npx github:davidbolton1/doorman https://mcp.example.com/mcp --html report.html
-
-Forged and broken tokens
-  ✔ TOK-01  Random garbage token is rejected with 401 [MUST]
-  ✘ TOK-02  Unsigned JWT (alg "none") is rejected [MUST]
-      An unsigned alg "none" JWT (with the right iss and aud) was ACCEPTED (HTTP 200).
-      Fix: Pin the accepted signing algorithms (for example RS256 only). Never decode a JWT without verifying it.
-
-Grade F (85/100)   Clients can connect: yes   Door locked: NO
-```
+Every check is pinned to the [MCP 2026-07-28 authorization spec](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) or the RFC it points to. Every finding links to that section and shows the HTTP exchange that proves it.
 
 No dependencies and it runs on Node 20 or newer.
 
-## Quick start
+## Try it on your server
+
+You don't need a real token or a real login provider. `doorman lab` starts a throwaway login server, starts your MCP server pointed at it and then hands your server one good token and a pile of bad ones.
+
+```bash
+npx github:davidbolton1/doorman lab http://127.0.0.1:3000/mcp -- npm start
+```
+
+```
+✔ Front door                    5/5 passed
+✔ Protected Resource Metadata   6/6 passed
+– Authorization server          skipped, using the lab issuer
+✔ Forged and broken tokens      6/6 passed
+✘ Well signed but still wrong   6/7 passed · 1 failed
+    ✘ LAB-07  Token with no audience is rejected [MUST]
+              A correctly signed token with no audience was ACCEPTED (HTTP 200).
+              Fix: Require aud instead of checking it only when it happens to be there.
+✔ Real token checks             4/4 passed
+
+Grade F (85/100)   Clients can connect: yes   Door locked: NO
+
+Code to fix it: doorman explain LAB-07
+```
+
+Your server has to trust the lab issuer for this to work, so Doorman sets these before it starts your command:
+
+| Variable | What it is |
+|---|---|
+| `DOORMAN_ISSUER` | The issuer, with metadata at the usual well-known URLs |
+| `DOORMAN_JWKS_URI` | Its public keys |
+| `DOORMAN_INTROSPECTION_URL` | Token introspection if that's how you validate |
+| `DOORMAN_AUDIENCE` | The `aud` in the good token. It's your MCP URL unless you pass `--audience` |
+
+You probably already have your own names for those so map them instead of changing your code:
+
+```bash
+npx github:davidbolton1/doorman lab http://127.0.0.1:3000/mcp \
+  --env OAUTH_ISSUER={issuer} --env API_AUDIENCE={audience} -- npm start
+```
+
+The good token matters more than it looks. A server that rejects everything would ace every forged token check, so if yours turns away the good one Doorman won't grade it. You get exit code 2 and a guess at what's misconfigured, based on whether your server ever asked the lab issuer for its keys.
+
+## Put it in CI
+
+```yaml
+- uses: davidbolton1/doorman@v1
+  with:
+    url: http://127.0.0.1:3000/mcp
+    command: npm start
+    env: |
+      OAUTH_ISSUER={issuer}
+      API_AUDIENCE={audience}
+```
+
+There are no secrets to set up, which also means it works on pull requests from forks. The build fails when a MUST check fails, the summary lands on the run page and each problem shows up as an annotation. If you have a known issue you can't fix today put its ID in `ignore` and it stays in the report without breaking the build.
+
+Not on GitHub? The CLI does the same job. It exits 0 when it's clean, 1 when a check failed and 2 when the scan couldn't run or didn't prove anything.
+
+## Get the fix
+
+`doorman explain TOK-02` prints what a check means and working code for the TypeScript SDK, the Python SDK and FastMCP. The HTML report has the same code under each problem. Those snippets aren't decoration: CI builds real servers out of them every week, scans them and then deletes the audience check to make sure Doorman still notices.
+
+That last bug is worth a look even if you skip everything else. The Python SDK (v2) leaves its own audience check off unless you set `validate_token_resource=True` and FastMCP's `JWTVerifier` treats `audience` as optional. Forget it and a token for any other API from the same issuer works on your server too.
+
+## Scan a server that's already running
 
 ```bash
 # Discovery and metadata only, nothing forged gets sent
@@ -39,11 +91,11 @@ DOORMAN_TOKEN=eyJ... DOORMAN_FOREIGN_TOKEN=eyJ... \
 npx github:davidbolton1/doorman https://your-server/mcp -H "X-Api-Key: abc123"
 ```
 
-Passing tokens through environment variables keeps them out of your shell history. Doorman scrubs tokens and custom header values from every report it writes, including anywhere the server echoes them back.
+This is also how you check your real authorization server since lab mode swaps it out. Passing tokens through environment variables keeps them out of your shell history. Doorman scrubs real tokens and custom header values from every report it writes, including anywhere the server echoes them back.
 
 ## The report
 
-The HTML scorecard opens with one plain sentence on where you stand and a numbered "Fix these first" list. It's sorted so security holes come before anything that blocks clients, and those come before spec nitpicks. Below that every check is grouped by stage. Failures get a full card with the fix and the spec section, passes collapse to a single line, and the filter at the top flips between problems, everything, passed and skipped.
+Add `--html report.html` to get a scorecard. It opens with one plain sentence on where you stand and a numbered "Fix these first" list. It's sorted so security holes come before anything that blocks clients, and those come before spec nitpicks. Below that every check is grouped by stage. Failures get a full card with the fix and the spec section, passes collapse to a single line, and the filter at the top flips between problems, everything, passed and skipped.
 
 Every finding carries the HTTP exchange behind it and a **Copy as curl** button. Forged tokens are Doorman's own so they're included in full, which means you can paste the command and watch your server accept a token with no signature. Real tokens show up as `$DOORMAN_TOKEN` so the report is fine to attach to a ticket.
 
@@ -106,6 +158,20 @@ Each probe goes out with the same request body that got a 401 with no token, so 
 
 When you pass a real token the forged ones copy its claims, so the signature is the only thing wrong with them. Without one they're aimed at the advertised issuer and resource URL. A server that expects an API identifier in `aud` (common with Auth0 APIs) rejects those for the wrong reason, which is a good reason to pass `--token`.
 
+### Well signed but still wrong (lab mode)
+
+These need a token signed by a key your server trusts, so they only run in lab mode. Each one is perfect except for a single flaw.
+
+| ID | Level | Probe |
+|---|---|---|
+| LAB-01 | MUST | Expired an hour ago |
+| LAB-02 | MUST | Not valid for another hour |
+| LAB-03 | MUST | Names a different issuer, which matters when a provider signs for many tenants with shared keys |
+| LAB-04 | MUST | `sub` was edited after signing |
+| LAB-05 | MUST | Claims a trusted `kid` but a different key signed it |
+| LAB-06 | MUST | Points at its own keys with `jku`. Doorman hosts those keys so it also knows if your server went and fetched them, which is a warning even when the token gets rejected |
+| LAB-07 | MUST | Has no `aud` at all, for servers that only check the audience when there is one |
+
 ### Real token checks
 
 | ID | Level | Check |
@@ -115,7 +181,7 @@ When you pass a real token the forged ones copy its claims, so the signature is 
 | AUTH-03 | MUST | A token for a **different** API is rejected |
 | AUTH-04 | INFO | Your token's `aud` names this server |
 
-AUTH-03 is the one worth the setup. The spec forbids accepting tokens that weren't issued for your server, and the easiest way to get that wrong is checking the signature and issuer but never looking at `aud`. Then any token from the same tenant works on your MCP server, including one a user handed to a totally unrelated app. To test it get a token from the same authorization server for a different API (a client credentials token for another audience works fine) and pass it as `--foreign-token`. Doorman tells you if the two tokens share an audience, since that would make the test meaningless.
+AUTH-03 is the one worth the setup. The spec forbids accepting tokens that weren't issued for your server, and the easiest way to get that wrong is checking the signature and issuer but never looking at `aud`. Then any token from the same tenant works on your MCP server, including one a user handed to a totally unrelated app. Lab mode does this for you. On a running server get a token from the same authorization server for a different API (a client credentials token for another audience works fine) and pass it as `--foreign-token`. Doorman tells you if the two tokens share an audience, since that would make the test meaningless.
 
 ## Grading
 
@@ -126,35 +192,21 @@ You start at 100. A failed MUST costs 15, a failed SHOULD costs 5 and a warning 
 
 A server that answers without asking for a token gets **N/A**. Authorization is optional in MCP so that might be on purpose.
 
-## Using it in CI
-
-The exit code is 1 when a check fails at the `--fail-on` level (`must` by default), 2 for usage or network errors and 0 otherwise. `--markdown` writes a short summary that drops straight into the job summary.
-
-```yaml
-- name: MCP auth check
-  run: >
-    npx github:davidbolton1/doorman ${{ vars.MCP_STAGING_URL }}
-    --html doorman.html --json doorman.json --markdown "$GITHUB_STEP_SUMMARY"
-  env:
-    DOORMAN_TOKEN: ${{ secrets.MCP_TEST_TOKEN }}
-    DOORMAN_FOREIGN_TOKEN: ${{ secrets.OTHER_API_TOKEN }}
-- uses: actions/upload-artifact@v4
-  if: always()
-  with:
-    name: doorman-report
-    path: doorman.*
-```
-
 ## Try it against broken servers
 
-The repo ships with a reference server that does everything right and 26 more that are broken or just unusual, from `accepts-alg-none` and `ignores-audience` to one that streams forever when it accepts a token and one that only speaks the older protocol version. The test suite pins down exactly which checks each one should trip, so a false positive fails the build the same way a miss does.
+The repo ships with a reference server that does everything right and 26 more that are broken or just unusual, from `accepts-alg-none` and `ignores-audience` to one that streams forever when it accepts a token and one that only speaks the older protocol version. The test suite pins down exactly which checks each one should trip, so a false positive fails the build the same way a miss does. Lab mode has its own set in `mocks/lab-server.js`.
 
 ```bash
 git clone https://github.com/davidbolton1/doorman && cd doorman
 npm test                                    # no install needed
+npm run test:sdks                           # real MCP SDKs, needs npm install in integration/ and pip
 npm run demo                                # scans every mock and writes scorecards to examples/
 npm run demo -- --serve ignores-audience    # keeps one running so you can point the CLI at it
 ```
+
+## Where it fits
+
+The official [MCP conformance suite](https://github.com/modelcontextprotocol/conformance) tests whether your server speaks the protocol correctly and you should run it. As of 0.2.0 it has no server scenarios for rejecting bad tokens, which is the part Doorman covers. They're better together.
 
 ## What it can't see
 

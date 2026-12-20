@@ -1,10 +1,16 @@
 name: test
 on:
   push:
+    branches: [main]
   pull_request:
+  schedule:
+    - cron: '17 7 * * 1' # SDKs change under us, so check every Monday
+permissions:
+  contents: read
 jobs:
-  test:
+  unit:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         node: [20, 22, 24]
@@ -15,6 +21,40 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
-      - name: Scan the reference mock end to end
-        if: matrix.os == 'ubuntu-latest'
-        run: npm run demo
+
+  sdks:
+    name: real MCP SDKs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm install --prefix integration
+      - run: pip install -r integration/requirements.txt
+      - run: npm run test:sdks
+
+  action:
+    name: the action itself
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: good
+        uses: ./
+        with:
+          url: http://127.0.0.1:4010/mcp
+          command: node mocks/lab-server.js
+          env: PORT=4010
+      - id: bad
+        uses: ./
+        continue-on-error: true
+        with:
+          url: http://127.0.0.1:4011/mcp
+          command: node mocks/lab-server.js
+          env: |
+            PORT=4011
+            FLAW=optional-aud
+      - run: test "${{ steps.good.outputs.locked }}" = yes && test "${{ steps.bad.outcome }}" = failure && test "${{ steps.bad.outputs.failed }}" = LAB-07
