@@ -1,0 +1,169 @@
+# Doorman
+
+**Checks whether your MCP server actually checks IDs at the door.**
+
+Your MCP server can connect to Claude, show a nice login screen and list its tools while still letting in a JWT with no signature at all. Nothing in the happy path will tell you since every real client sends a real token. Doorman is the bouncer's bouncer. It walks up without a token, then with a garbage one, then with a few forged ones, and tells you who got in.
+
+It also checks the boring half that breaks interoperability: Protected Resource Metadata, authorization server discovery, PKCE advertising and client registration. Those are usually why a server works in one client and fails in another.
+
+Every check is pinned to the [MCP 2026-07-28 authorization spec](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) or the RFC it points to, and every finding in the report links to that section and shows the HTTP exchange that proves it.
+
+```
+$ npx github:davidbolton1/doorman https://mcp.example.com/mcp --html report.html
+
+Forged and broken tokens
+  ✔ TOK-01  Random garbage token is rejected with 401 [MUST]
+  ✘ TOK-02  Unsigned JWT (alg "none") is rejected [MUST]
+      An unsigned alg "none" JWT (with the right iss and aud) was ACCEPTED (HTTP 200).
+      Fix: Pin the accepted signing algorithms (for example RS256 only). Never decode a JWT without verifying it.
+
+Grade F (85/100)   Clients can connect: yes   Door locked: NO
+```
+
+No dependencies and it runs on Node 20 or newer.
+
+## Quick start
+
+```bash
+# Discovery and metadata only, nothing forged gets sent
+npx github:davidbolton1/doorman https://your-server/mcp --passive
+
+# Full scan with an HTML scorecard
+npx github:davidbolton1/doorman https://your-server/mcp --html report.html
+
+# Best results: add a real token and one issued for a different API
+DOORMAN_TOKEN=eyJ... DOORMAN_FOREIGN_TOKEN=eyJ... \
+  npx github:davidbolton1/doorman https://your-server/mcp --html report.html
+
+# Server behind an API gateway or WAF that wants its own header
+npx github:davidbolton1/doorman https://your-server/mcp -H "X-Api-Key: abc123"
+```
+
+Passing tokens through environment variables keeps them out of your shell history. Doorman scrubs tokens and custom header values from every report it writes, including anywhere the server echoes them back.
+
+## The report
+
+The HTML scorecard opens with one plain sentence on where you stand and a numbered "Fix these first" list. It's sorted so security holes come before anything that blocks clients, and those come before spec nitpicks. Below that every check is grouped by stage. Failures get a full card with the fix and the spec section, passes collapse to a single line, and the filter at the top flips between problems, everything, passed and skipped.
+
+Every finding carries the HTTP exchange behind it and a **Copy as curl** button. Forged tokens are Doorman's own so they're included in full, which means you can paste the command and watch your server accept a token with no signature. Real tokens show up as `$DOORMAN_TOKEN` so the report is fine to attach to a ticket.
+
+The terminal gets the same treatment: one line per stage when it's clean, details when it isn't and the fix-first list at the end.
+
+## What it checks
+
+Doorman gives two verdicts before the letter grade because they answer different questions. **Can clients connect?** fails when a spec-compliant client would stop before login. **Is the door locked?** fails when a token that should have been rejected got through. A server can be a yes on the first and a hard no on the second, and that combination is the scary one.
+
+### Front door
+
+| ID | Level | Check |
+|---|---|---|
+| RS-01 | MUST | A request with no token gets 401 (not a 302 to a login page and not a 403) |
+| RS-02 | MUST | The 401 carries a `WWW-Authenticate: Bearer` challenge, with no error code since there was no token |
+| RS-03 | MUST | Protected Resource Metadata is discoverable from the header or a well-known URI |
+| RS-04 | SHOULD | The challenge includes `scope` |
+| RS-05 | MUST | The endpoint is HTTPS (localhost gets a pass with a note) |
+
+### Protected Resource Metadata (RFC 9728)
+
+| ID | Level | Check |
+|---|---|---|
+| PRM-01 | MUST | Valid JSON served as `application/json` |
+| PRM-02 | MUST | `resource` matches the endpoint URL, with the exact rule depending on how the document was found |
+| PRM-03 | MUST | `authorization_servers` lists at least one issuer (optional in RFC 9728, required by MCP) |
+| PRM-04 | SHOULD | `scopes_supported` is published |
+| PRM-05 | SHOULD | The server doesn't ask for `offline_access` |
+| PRM-06 | MUST | `query` isn't advertised in `bearer_methods_supported` |
+
+PRM-02 is pickier than it looks. When the metadata URL came from the WWW-Authenticate header, RFC 9728 says `resource` has to be identical to the URL the client called. A trailing slash or an origin-only value gets a warning because lenient SDKs connect anyway and strict ones refuse.
+
+### Authorization server
+
+Discovery follows the spec's order: RFC 8414 with path insertion first and then both OpenID Connect variants. Issuers with a trailing slash (Auth0 tenants, for one) are handled the way RFC 8414 says.
+
+| ID | Level | Check |
+|---|---|---|
+| AS-01 | MUST | Metadata is discoverable |
+| AS-02 | MUST | `issuer` is identical to what the resource advertised (trailing slashes count) |
+| AS-03 | MUST | Authorization and token endpoints plus the `code` response type are present |
+| AS-04 | MUST | `code_challenge_methods_supported` includes `S256`, since clients refuse to continue without it |
+| AS-05 | MUST | Every endpoint is HTTPS |
+| AS-06 | SHOULD | Client ID Metadata Documents are supported (DCR is deprecated as of 2026-07-28) |
+| AS-07 | SHOULD | `authorization_response_iss_parameter_supported` is true for mix-up protection |
+| AS-08 | SHOULD | No implicit or password grant advertised. This one is a warning since plenty of providers keep them around for older apps |
+
+### Forged and broken tokens
+
+| ID | Level | Probe |
+|---|---|---|
+| TOK-01 | MUST | Random garbage string |
+| TOK-02 | MUST | JWT with `alg: none` |
+| TOK-03 | MUST | JWT signed by a throwaway key that's embedded in its own `jwk` header |
+| TOK-04 | MUST | HS256 JWT using your public RSA key from the JWKS as the HMAC secret (the classic algorithm confusion bug) |
+| TOK-05 | SHOULD | Rejections carry `error="invalid_token"` |
+| TOK-06 | SHOULD | A malformed token doesn't cause a 5xx |
+
+Each probe goes out with the same request body that got a 401 with no token, so the interesting part is what comes back. A 401 is a pass. A 403, a redirect or a 400 that still carries a Bearer challenge counts as rejected with the wrong status code and gets a warning. A 2xx means the token got in. The tricky case is a 4xx with no challenge, which usually means the token passed auth and the server then choked on the protocol version, so Doorman resends it in the older request shape to find out. If that doesn't settle it, you get a failure that says so instead of a confident wrong answer.
+
+When you pass a real token the forged ones copy its claims, so the signature is the only thing wrong with them. Without one they're aimed at the advertised issuer and resource URL. A server that expects an API identifier in `aud` (common with Auth0 APIs) rejects those for the wrong reason, which is a good reason to pass `--token`.
+
+### Real token checks
+
+| ID | Level | Check |
+|---|---|---|
+| AUTH-01 | INFO | Your real token works (sanity check for the rest) |
+| AUTH-02 | MUST | The same token sent as `?access_token=` with no header is ignored, per OAuth 2.1 Section 5.1 |
+| AUTH-03 | MUST | A token for a **different** API is rejected |
+| AUTH-04 | INFO | Your token's `aud` names this server |
+
+AUTH-03 is the one worth the setup. The spec forbids accepting tokens that weren't issued for your server, and the easiest way to get that wrong is checking the signature and issuer but never looking at `aud`. Then any token from the same tenant works on your MCP server, including one a user handed to a totally unrelated app. To test it get a token from the same authorization server for a different API (a client credentials token for another audience works fine) and pass it as `--foreign-token`. Doorman tells you if the two tokens share an audience, since that would make the test meaningless.
+
+## Grading
+
+You start at 100. A failed MUST costs 15, a failed SHOULD costs 5 and a warning costs 2. Two rules override the math:
+
+- Any accepted forged or misdirected token is an **F**.
+- Any blocking discovery failure caps the grade at **D**, because a nice score doesn't help when clients can't connect.
+
+A server that answers without asking for a token gets **N/A**. Authorization is optional in MCP so that might be on purpose.
+
+## Using it in CI
+
+The exit code is 1 when a check fails at the `--fail-on` level (`must` by default), 2 for usage or network errors and 0 otherwise. `--markdown` writes a short summary that drops straight into the job summary.
+
+```yaml
+- name: MCP auth check
+  run: >
+    npx github:davidbolton1/doorman ${{ vars.MCP_STAGING_URL }}
+    --html doorman.html --json doorman.json --markdown "$GITHUB_STEP_SUMMARY"
+  env:
+    DOORMAN_TOKEN: ${{ secrets.MCP_TEST_TOKEN }}
+    DOORMAN_FOREIGN_TOKEN: ${{ secrets.OTHER_API_TOKEN }}
+- uses: actions/upload-artifact@v4
+  if: always()
+  with:
+    name: doorman-report
+    path: doorman.*
+```
+
+## Try it against broken servers
+
+The repo ships with a reference server that does everything right and 26 more that are broken or just unusual, from `accepts-alg-none` and `ignores-audience` to one that streams forever when it accepts a token and one that only speaks the older protocol version. The test suite pins down exactly which checks each one should trip, so a false positive fails the build the same way a miss does.
+
+```bash
+git clone https://github.com/davidbolton1/doorman && cd doorman
+npm test                                    # no install needed
+npm run demo                                # scans every mock and writes scorecards to examples/
+npm run demo -- --serve ignores-audience    # keeps one running so you can point the CLI at it
+```
+
+## What it can't see
+
+Doorman is black box so it only knows what the server and authorization server say over HTTP. It doesn't test whether your authorization server enforces exact redirect URI matching, rotates refresh tokens for public clients, actually puts the `resource` parameter into `aud` or returns 403 with the right scopes on a step-up challenge. Those need a full OAuth flow or a code review. A clean report means the door is locked against the obvious tricks, not that the building is secure.
+
+## Be nice
+
+Only scan servers you own or have permission to test. Active mode sends up to eight deliberately invalid tokens one at a time with a short pause between them (a couple more if a response needs a second look). That's less traffic than one user fumbling a login, but it's still someone else's door. Use `--passive` on anything that isn't yours.
+
+## License
+
+MIT. Built by [David Bolton](https://davidbolton.dev), who spends his days helping teams put identity in front of their AI agents.

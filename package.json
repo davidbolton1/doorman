@@ -1,0 +1,46 @@
+{
+  "name": "mcp-doorman",
+  "version": "0.2.0",
+  "description": "Checks whether your MCP server actually checks IDs at the door. Black-box conformance and security scan for MCP authorization (spec 2026-07-28).",
+  "type": "module",
+  "bin": {
+    "doorman": "bin/doorman.js"
+  },
+  "exports": {
+    ".": "./src/scan.js",
+    "./html": "./src/report/html.js",
+    "./terminal": "./src/report/terminal.js",
+    "./markdown": "./src/report/markdown.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "demo": "node scripts/demo.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "oauth",
+    "oauth2.1",
+    "security",
+    "conformance",
+    "rfc9728",
+    "pkce",
+    "jwt",
+    "ai-agents"
+  ],
+  "author": "David Bolton (https://davidbolton.dev)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/davidbolton1/doorman.git"
+  }
+}
