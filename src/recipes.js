@@ -13,6 +13,7 @@ export const RECIPES = {
       'TypeScript SDK v2': `import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { OAuthError, OAuthErrorCode } from '@modelcontextprotocol/server';
 
+// exactly as it appears in iss, trailing slash and all (Auth0 issuers end in /)
 const ISSUER = 'https://your-issuer.example.com';
 const RESOURCE = new URL('https://mcp.example.com/mcp');
 // use the jwks_uri from your issuer's metadata
@@ -29,8 +30,8 @@ export const verifier = {
       });
       return {
         token,
-        clientId: payload.client_id,
-        scopes: (payload.scope ?? '').split(' '),
+        clientId: payload.client_id ?? payload.azp,
+        scopes: Array.isArray(payload.scp) ? payload.scp : (payload.scope ?? '').split(' ').filter(Boolean),
         expiresAt: payload.exp,
         resource: RESOURCE,
       };
@@ -43,6 +44,7 @@ export const verifier = {
 import jwt  # pip install "pyjwt[crypto]"
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 
+# exactly as it appears in iss, trailing slash and all (Auth0 issuers end in /)
 ISSUER = "https://your-issuer.example.com"
 RESOURCE = "https://mcp.example.com/mcp"
 # use the jwks_uri from your issuer's metadata
@@ -67,8 +69,8 @@ class JWTVerifier(TokenVerifier):
             return None
         return AccessToken(
             token=token,
-            client_id=claims.get("client_id", claims["sub"]),
-            scopes=claims.get("scope", "").split(),
+            client_id=claims.get("client_id") or claims.get("azp") or claims["sub"],
+            scopes=claims["scp"] if isinstance(claims.get("scp"), list) else claims.get("scope", "").split(),
             expires_at=claims["exp"],
             resource=RESOURCE,
             subject=claims["sub"],

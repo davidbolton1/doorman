@@ -306,7 +306,7 @@ export async function scan(target, opts = {}) {
       skip(['AS-01', 'AS-02', 'AS-03', 'AS-04', 'AS-05', 'AS-06', 'AS-07', 'AS-08'], 'Skipped because no usable authorization server was listed.');
       return;
     }
-    if (lab && ctx.authServers.includes(lab.issuer)) {
+    if (lab && ctx.authServers.some((a) => a.replace(/\/$/, '') === lab.issuer)) {
       ctx.asMetadata.push({ issuer: lab.issuer, url: `${lab.issuer}/.well-known/oauth-authorization-server`, kind: 'oauth', metadata: lab.metadata });
       skip(AS_IDS, "Skipped because this is Doorman's own lab issuer. Scan your deployed server to check the real one.");
       return;

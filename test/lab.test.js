@@ -5,7 +5,7 @@ import { spawn, execFile } from 'node:child_process';
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { lab, labEnv } from '../src/lab.js';
+import { lab, labEnv, quoteWin } from '../src/lab.js';
 import { startIssuer } from '../src/issuer.js';
 import { CHECKS } from '../src/catalog.js';
 import { RECIPES, recipeFor } from '../src/recipes.js';
@@ -34,6 +34,7 @@ const EXPECT = {
   'optional-aud': ['F', ['LAB-07:fail']],
   'introspection': ['A', []],
   'introspection-no-aud': ['F', ['LAB-07:fail', 'AUTH-03:fail']],
+  'slash-issuer': ['A', []],
 };
 for (const [flaw, [grade, want]] of Object.entries(EXPECT)) {
   test(`lab flaw: ${flaw}`, async () => {
@@ -182,4 +183,24 @@ test('action.yml and the action agree on inputs', () => {
 test('every token and metadata check has code, and recipes only name real checks', () => {
   for (const r of Object.values(RECIPES)) for (const id of r.checks) assert.ok(CHECKS[id], id);
   for (const id of Object.keys(CHECKS).filter((x) => /^(TOK|LAB|PRM)-/.test(x))) assert.ok(recipeFor(id), id);
+});
+
+test('Windows command lines keep paths with spaces in one piece', () => {
+  assert.equal(['C:\\Program Files\\nodejs\\node.exe', 'server.js', '--port=3000'].map(quoteWin).join(' '),
+    '"C:\\Program Files\\nodejs\\node.exe" server.js --port=3000');
+  assert.equal(quoteWin('say "hi"'), '"say \\"hi\\""');
+  assert.equal(quoteWin('@scope/pkg'), '@scope/pkg');
+});
+
+test('--issuer-url without --issuer-port is refused up front', async () => {
+  await assert.rejects(lab('http://127.0.0.1:1/mcp', { command, issuerUrl: 'http://host.docker.internal:4999' }), /needs --issuer-port/);
+});
+
+test('issuer answers with trailing or doubled slashes', async () => {
+  const i = await startIssuer();
+  try {
+    for (const p of ['//.well-known/oauth-authorization-server', '/.well-known/openid-configuration/', '/jwks/']) {
+      assert.equal((await fetch(`${i.issuer}${p}`)).status, 200, p);
+    }
+  } finally { await i.close(); }
 });

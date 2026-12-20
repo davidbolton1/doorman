@@ -2,7 +2,6 @@
 import { spawn } from 'node:child_process';
 import { startIssuer } from './issuer.js';
 import { scan } from './scan.js';
-import { isLocalhost } from './http.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -38,11 +37,14 @@ export function labEnv(issuer, target, audience, extra = {}) {
   return env;
 }
 
+// Windows needs a shell to find npm.cmd and friends, so argv gets quoted into one command line there.
+export const quoteWin = (a) => (/^[\w@%+=:,./\\-]+$/.test(a) ? a : `"${a.replace(/"/g, '\\"')}"`);
+
 function startServer(command, env, onLog) {
-  const shell = typeof command === 'string';
   const win = process.platform === 'win32';
-  const child = spawn(shell ? command : command[0], shell ? [] : command.slice(1), {
-    env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], shell: shell || win, detached: !win,
+  const line = typeof command === 'string' ? command : win ? command.map(quoteWin).join(' ') : null;
+  const child = spawn(line ?? command[0], line ? [] : command.slice(1), {
+    env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], shell: Boolean(line), detached: !win,
   });
   const state = { exited: null, log: '' };
   const keep = (b) => { state.log = (state.log + b).slice(-8000); onLog?.(String(b)); };
@@ -73,6 +75,7 @@ function startServer(command, env, onLog) {
  */
 export async function lab(target, opts = {}) {
   const { command, audience, scope, env = {}, issuerPort = 0, issuerHost, issuerUrl, waitMs = 30000, onReady, onServerLog, ...scanOpts } = opts;
+  if (issuerUrl && !issuerPort) throw new Error('--issuer-url needs --issuer-port too, so the URL your server uses points at the port Doorman listens on.');
   let url;
   try { url = new URL(target); } catch { throw new Error(`Not a valid URL: ${target}`); }
   if (command && await answers(url.href)) throw new Error(`Something is already answering at ${target}. Stop it first so Doorman tests the server it starts.`);
@@ -94,9 +97,7 @@ export async function lab(target, opts = {}) {
       if (Date.now() > deadline) throw new Error(`Nothing answered at ${target} within ${Math.round(waitMs / 1000)}s.${tail()}`);
       await sleep(200);
     }
-    const report = await scan(target, { delayMs: 0, ...scanOpts, lab: { ...issuer, audience, scope } });
-    report.mode.localTarget = isLocalhost(target);
-    return report;
+    return await scan(target, { delayMs: 0, ...scanOpts, lab: { ...issuer, audience, scope } });
   } finally {
     process.off('SIGINT', bail);
     process.off('SIGTERM', bail);

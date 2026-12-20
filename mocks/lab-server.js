@@ -45,7 +45,7 @@ async function check(token) {
 http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, origin);
   const json = (status, body, headers = {}) => res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(body));
-  if (req.url.startsWith('/.well-known/oauth-protected-resource')) return json(200, { resource: AUD, authorization_servers: [ISSUER], scopes_supported: ['tools:read'] });
+  if (req.url.startsWith('/.well-known/oauth-protected-resource')) return json(200, { resource: AUD, authorization_servers: [FLAW === 'slash-issuer' ? `${ISSUER}/` : ISSUER], scopes_supported: ['tools:read'] });
   if (pathname !== '/mcp') return json(404, {});
   const token = /^Bearer (.+)$/i.exec(req.headers.authorization || '')?.[1];
   const status = token ? await check(token) : 401;

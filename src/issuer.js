@@ -78,7 +78,7 @@ export async function startIssuer({ host = '127.0.0.1', port = 0, publicUrl = nu
   }
 
   const server = http.createServer((req, res) => {
-    const path = new URL(req.url, 'http://x').pathname;
+    const path = req.url.split('?')[0].replace(/\/{2,}/g, '/').replace(/(.)\/$/, '$1');
     const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(body));
     let body = '';
     req.on('data', (c) => { if (body.length < 65536) body += c; });

@@ -8,7 +8,7 @@ It also checks the boring half that breaks interoperability: Protected Resource 
 
 Every check is pinned to the [MCP 2026-07-28 authorization spec](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) or the RFC it points to. Every finding links to that section and shows the HTTP exchange that proves it.
 
-No dependencies and it runs on Node 20 or newer.
+No dependencies and it runs on Node 20 or newer (CI runs it on 20, 22, 24 and 26 across Linux, macOS and Windows).
 
 ## Try it on your server
 
@@ -27,7 +27,7 @@ npx github:davidbolton1/doorman lab http://127.0.0.1:3000/mcp -- npm start
     ✘ LAB-07  Token with no audience is rejected [MUST]
               A correctly signed token with no audience was ACCEPTED (HTTP 200).
               Fix: Require aud instead of checking it only when it happens to be there.
-✔ Real token checks             4/4 passed
+✔ Checks with a valid token     4/4 passed
 
 Grade F (85/100)   Clients can connect: yes   Door locked: NO
 
@@ -52,16 +52,41 @@ npx github:davidbolton1/doorman lab http://127.0.0.1:3000/mcp \
 
 The good token matters more than it looks. A server that rejects everything would ace every forged token check, so if yours turns away the good one Doorman won't grade it. You get exit code 2 and a guess at what's misconfigured, based on whether your server ever asked the lab issuer for its keys.
 
+A few things lab mode needs from your server:
+
+- **It checks tokens with public keys or introspection.** A server that verifies with a shared HS256 secret can't be tested this way since Doorman would need your secret to sign a good token. Scan it running instead.
+- **It takes the issuer from config.** The lab issuer is plain HTTP on localhost, so if your code builds `https://${DOMAIN}/` itself map the whole URL to one variable instead of just the domain.
+- **It can reach the lab issuer.** That's automatic when your server runs on the same machine. For Docker give the login server a fixed port and an address the container can reach:
+
+```bash
+npx github:davidbolton1/doorman lab http://127.0.0.1:3000/mcp \
+  --issuer-host 0.0.0.0 --issuer-port 9999 --issuer-url http://host.docker.internal:9999 \
+  -- docker compose up
+```
+
+Your compose file has to pass the variables through (`OAUTH_ISSUER: ${DOORMAN_ISSUER}` and so on) and on Linux the container also needs `extra_hosts: ["host.docker.internal:host-gateway"]`.
+
 ## Put it in CI
 
 ```yaml
-- uses: davidbolton1/doorman@v1
-  with:
-    url: http://127.0.0.1:3000/mcp
-    command: npm start
-    env: |
-      OAUTH_ISSUER={issuer}
-      API_AUDIENCE={audience}
+name: mcp auth
+on: [push, pull_request]
+jobs:
+  doorman:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - uses: davidbolton1/doorman@v1
+        with:
+          url: http://127.0.0.1:3000/mcp
+          command: npm start
+          env: |
+            OAUTH_ISSUER={issuer}
+            API_AUDIENCE={audience}
 ```
 
 There are no secrets to set up, which also means it works on pull requests from forks. The build fails when a MUST check fails, the summary lands on the run page and each problem shows up as an annotation. If you have a known issue you can't fix today put its ID in `ignore` and it stays in the report without breaking the build.
@@ -70,9 +95,9 @@ Not on GitHub? The CLI does the same job. It exits 0 when it's clean, 1 when a c
 
 ## Get the fix
 
-`doorman explain TOK-02` prints what a check means and working code for the TypeScript SDK, the Python SDK and FastMCP. The HTML report has the same code under each problem. Those snippets aren't decoration: CI builds real servers out of them every week, scans them and then deletes the audience check to make sure Doorman still notices.
+`doorman explain TOK-02` prints what a check means and working code for the TypeScript SDK, the Python SDK and FastMCP. The HTML report has the same code under each problem. They also handle the claim names Auth0 and Okta use (`azp` and `scp`). Those snippets aren't decoration: CI builds real servers out of them every week, scans them and then deletes the audience check to make sure Doorman still notices.
 
-That last bug is worth a look even if you skip everything else. The Python SDK (v2) leaves its own audience check off unless you set `validate_token_resource=True` and FastMCP's `JWTVerifier` treats `audience` as optional. Forget it and a token for any other API from the same issuer works on your server too.
+That last bug is worth a look even if you skip everything else. The Python SDK (v2) prints a warning at startup and then leaves its own audience check off unless you set `validate_token_resource=True`. FastMCP's `JWTVerifier` treats `audience` as optional. Forget it and a token for any other API from the same issuer works on your server too.
 
 ## Scan a server that's already running
 
@@ -172,7 +197,7 @@ These need a token signed by a key your server trusts, so they only run in lab m
 | LAB-06 | MUST | Points at its own keys with `jku`. Doorman hosts those keys so it also knows if your server went and fetched them, which is a warning even when the token gets rejected |
 | LAB-07 | MUST | Has no `aud` at all, for servers that only check the audience when there is one |
 
-### Real token checks
+### Checks with a valid token
 
 | ID | Level | Check |
 |---|---|---|
@@ -190,7 +215,7 @@ You start at 100. A failed MUST costs 15, a failed SHOULD costs 5 and a warning 
 - Any accepted forged or misdirected token is an **F**.
 - Any blocking discovery failure caps the grade at **D**, because a nice score doesn't help when clients can't connect.
 
-A server that answers without asking for a token gets **N/A**. Authorization is optional in MCP so that might be on purpose.
+A server that answers without asking for a token gets **N/A**. Authorization is optional in MCP so that might be on purpose. A lab run where your server turns away the good token also gets **N/A**, since passing the forged token checks wouldn't mean anything.
 
 ## Try it against broken servers
 
@@ -214,7 +239,11 @@ Doorman is black box so it only knows what the server and authorization server s
 
 ## Be nice
 
-Only scan servers you own or have permission to test. Active mode sends up to eight deliberately invalid tokens one at a time with a short pause between them (a couple more if a response needs a second look). That's less traffic than one user fumbling a login, but it's still someone else's door. Use `--passive` on anything that isn't yours.
+Only scan servers you own or have permission to test. Active mode sends up to eight deliberately invalid tokens one at a time with a short pause between them (a couple more if a response needs a second look). That's less traffic than one user fumbling a login, but it's still someone else's door. Use `--passive` on anything that isn't yours. Lab mode only talks to the server it started.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for how to report a problem in Doorman itself or one you found with it.
 
 ## License
 

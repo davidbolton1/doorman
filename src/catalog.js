@@ -204,9 +204,9 @@ export const CHECKS = {
   },
   'AUTH-01': {
     group: 'authenticated', level: 'INFO',
-    title: 'Supplied valid token is accepted',
+    title: 'A valid token is accepted',
     ref: { label: 'MCP Authorization, Access Token Usage', url: `${MCP}#access-token-usage` },
-    fix: 'If your real token is rejected, the remaining authenticated checks cannot be trusted. Check audience and scopes.',
+    fix: "Nothing else in this group means much until a valid token gets through. Check the issuer, audience and scopes your server expects.",
   },
   'AUTH-02': {
     critical: true, group: 'authenticated', level: 'MUST',
@@ -234,5 +234,5 @@ export const GROUPS = {
   authserver: 'Authorization server',
   tokens: 'Forged and broken tokens',
   lab: 'Well signed but still wrong',
-  authenticated: 'Real token checks',
+  authenticated: 'Checks with a valid token',
 };

@@ -150,7 +150,7 @@ export function renderHtml(report) {
     report.discovered.prmUrl ? ['Resource metadata', `<code>${esc(report.discovered.prmUrl)}</code> <span class="muted">via ${esc(report.discovered.prmVia)}</span>`] : null,
     ...(report.discovered.authorizationServers || []).map((a) => ['Authorization server', `<code>${esc(a.issuer)}</code> <span class="muted">${a.kind === 'oidc' ? 'OIDC discovery' : 'RFC 8414'}</span>`]),
     ['Request shape', esc(report.discovered.probeShape ? `MCP ${report.discovered.probeShape}` : 'n/a')],
-    ['Traffic', `${report.transcript.length} requests in ${report.durationMs}ms. Real tokens and custom header values are scrubbed. Forged tokens are Doorman's own, so they're shown in full for replay.`],
+    ['Traffic', `${report.transcript.length} requests in ${report.durationMs}ms. Real tokens and custom header values are scrubbed. ${report.mode.lab ? "Lab tokens are shown in full but their signing key was thrown away after the run, so a replay won't reproduce the result." : "Forged tokens are Doorman's own, so they're shown in full for replay."}`],
   ].filter(Boolean);
 
   const when = new Date(report.scannedAt);
@@ -209,6 +209,7 @@ code{font-family:var(--mono);font-size:.86em;background:#efede6;padding:1px 6px;
 .ff-tag{justify-self:start;font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;padding:4px 9px;border-radius:7px;white-space:nowrap;margin-top:2px}
 .ff-tag::before{content:counter(ff) "  ";font-variant-numeric:tabular-nums;opacity:.75}
 .ff.r0 .ff-tag{background:var(--fail);color:#fff}.ff.r1 .ff-tag{background:var(--fail-bg);color:var(--fail)}.ff.r2 .ff-tag{background:var(--fail-bg);color:var(--fail)}.ff.r3 .ff-tag{background:var(--warn-bg);color:var(--warn)}.ff.r4 .ff-tag{background:var(--skip-bg);color:var(--ink2)}
+.ff.r5 .ff-tag{background:var(--info-bg);color:var(--info)}
 .ff-title{font-weight:750;color:var(--ink);text-decoration:none;font-size:16px}
 .ff-title:hover{text-decoration:underline}
 .ff-body p{margin:3px 0 0;color:var(--ink2);font-size:14.5px}

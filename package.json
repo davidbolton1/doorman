@@ -17,7 +17,8 @@
     "bin",
     "src",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "test": "node --test",
@@ -43,6 +44,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/davidbolton1/doorman.git"
+    "url": "git+https://github.com/davidbolton1/doorman.git"
+  },
+  "homepage": "https://github.com/davidbolton1/doorman#readme",
+  "bugs": {
+    "url": "https://github.com/davidbolton1/doorman/issues"
   }
 }
