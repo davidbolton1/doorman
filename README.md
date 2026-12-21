@@ -79,7 +79,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - uses: davidbolton1/doorman@v1
+      - uses: davidbolton1/doorman@7c316ffe6e13e055ba54f4ac6f2621876ab85a4d # 1.1.1
         with:
           url: http://127.0.0.1:3000/mcp
           command: npm start
