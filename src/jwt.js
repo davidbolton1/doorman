@@ -1,8 +1,19 @@
 // Minimal JWT helpers for building deliberately bad tokens. No dependencies.
-import { generateKeyPairSync, createSign, createHmac, createPublicKey, randomBytes } from 'node:crypto';
+import { generateKeyPairSync, sign, verify, createHmac, createPublicKey, randomBytes } from 'node:crypto';
 
 export const b64url = (buf) => Buffer.from(buf).toString('base64url');
 const enc = (obj) => b64url(JSON.stringify(obj));
+
+export const ALGS = ['RS256', 'ES256', 'EdDSA'];
+export function makeKeyPair(alg) {
+  if (alg === 'ES256') return generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  if (alg === 'EdDSA') return generateKeyPairSync('ed25519');
+  return generateKeyPairSync('rsa', { modulusLength: 2048 });
+}
+const hashFor = (alg) => (alg === 'EdDSA' ? null : 'sha256');
+const keyFor = (alg, key) => (alg === 'ES256' ? { key, dsaEncoding: 'ieee-p1363' } : key);
+export const signData = (alg, data, key) => b64url(sign(hashFor(alg), Buffer.from(data), keyFor(alg, key)));
+export const verifyData = (alg, data, key, sig) => verify(hashFor(alg), Buffer.from(data), keyFor(alg, key), Buffer.from(sig, 'base64url'));
 
 export function decodeJwt(token) {
   try {
@@ -38,24 +49,23 @@ export function forgeNoneToken(opts) {
   return `${enc({ alg: 'none', typ: 'JWT' })}.${enc(claims(opts))}.`;
 }
 
-// Signed with a freshly generated RSA key that is embedded in the jwk header.
-// A server that trusts header keys will accept it.
-export function forgeEmbeddedJwkToken(opts) {
-  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const jwk = publicKey.export({ format: 'jwk' });
-  const header = { alg: 'RS256', typ: 'at+jwt', kid: 'doorman-attacker', jwk };
+// Signed with a freshly generated key that is embedded in the jwk header.
+// A server that trusts header keys will accept it. Uses the same alg as real tokens so a server
+// that pins its algorithm doesn't turn this away for the wrong reason.
+export function forgeEmbeddedJwkToken({ alg = 'RS256', ...opts }) {
+  const { publicKey, privateKey } = makeKeyPair(alg);
+  const header = { alg, typ: 'at+jwt', kid: 'doorman-attacker', jwk: publicKey.export({ format: 'jwk' }) };
   const data = `${enc(header)}.${enc(claims(opts))}`;
-  const sig = createSign('RSA-SHA256').update(data).sign(privateKey);
-  return `${data}.${b64url(sig)}`;
+  return `${data}.${signData(alg, data, privateKey)}`;
 }
 
 // HS256 token whose HMAC secret is the server's own public key in PEM form.
-// Vulnerable verifiers pass the RSA public key straight to an HMAC check when the header says HS256.
+// Vulnerable verifiers pass the public key straight to an HMAC check when the header says HS256.
 export function forgeAlgConfusionTokens(jwk, opts) {
   const key = createPublicKey({ key: jwk, format: 'jwk' });
   const pems = [
     key.export({ type: 'spki', format: 'pem' }),
-    key.export({ type: 'pkcs1', format: 'pem' }),
+    ...(jwk.kty === 'RSA' ? [key.export({ type: 'pkcs1', format: 'pem' })] : []),
   ];
   return pems.map((pem) => {
     const header = { alg: 'HS256', typ: 'JWT' };

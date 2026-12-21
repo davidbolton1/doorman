@@ -1,0 +1,35 @@
+name: Doorman got my server wrong
+description: It flagged something that's fine or missed something that isn't
+labels: [wrong result]
+body:
+  - type: markdown
+    attributes:
+      value: "**Please don't paste real tokens.** If this is a security problem in Doorman itself use private reporting instead, there's a link in SECURITY.md."
+  - type: input
+    id: check
+    attributes:
+      label: Which check?
+      placeholder: TOK-02
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What did it say and what's actually true?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: The request and response from the report
+      description: Expand the check in the HTML report and copy the exchange. Real tokens are already hidden.
+      render: text
+  - type: input
+    id: stack
+    attributes:
+      label: What's your server built on?
+      placeholder: FastMCP 4.2 behind nginx
+  - type: input
+    id: version
+    attributes:
+      label: Output of doorman --version

@@ -1,4 +1,4 @@
-import { CHECKS, GROUPS } from '../catalog.js';
+import { CHECKS, GROUPS, titleOf } from '../catalog.js';
 import { toCurl } from '../http.js';
 import { recipeFor } from '../recipes.js';
 import { headline, fixList, RANK_LABEL } from './summary.js';
@@ -53,7 +53,7 @@ function problemCard(report, r) {
   return `<article class="check card ${r.status}" id="${r.id}" data-status="${r.status}">
   <div class="check-head">
     <span class="pill ${r.status}">${ICON[r.status]}${STATUS[r.status].label}</span>
-    <h3>${esc(def.title)}</h3>
+    <h3>${esc(titleOf(r))}</h3>
     <span class="meta"><span class="lvl ${def.level.toLowerCase()}">${def.level}</span><code class="id">${r.id}</code></span>
   </div>
   <p class="detail">${esc(r.detail).replace(/\n/g, '<br>')}</p>
@@ -115,12 +115,13 @@ export function renderHtml(report) {
   const connectCard = v.connect === 'open'
     ? ['neutral', 'No auth required', 'The server answered without asking for a token.']
     : v.connect === 'yes'
-      ? ['good', 'Yes', 'Discovery, metadata and PKCE all line up.']
+      ? ['good', 'Yes', report.mode.lab ? "Your server's challenge and metadata line up. Scan it running to check your real login provider too." : 'Discovery, metadata and PKCE all line up.']
       : ['bad', 'No', 'A blocking check failed so spec-compliant clients stop before login.'];
   const lockedCard = {
     yes: ['good', 'Yes', 'Every forged and broken token was turned away.'],
-    no: ['bad', 'No', 'A forged, misdirected or misplaced token got in.'],
-    unclear: ['warn', 'Unclear', 'A token got an answer that might mean it was accepted.'],
+    no: ['bad', 'No', report.results.some((r) => r.id === 'RS-06' && r.status === 'fail') ? 'Some requests get in with no token at all.' : 'A forged, misdirected or misplaced token got in.'],
+    probably: ['warn', 'Probably', 'Bad tokens were turned away but no good token got in either, so this could be a server that rejects everyone.'],
+    unclear: ['warn', 'Unclear', report.results.some((r) => r.inconclusive) ? 'A bad token got no answer at all. Check your server logs.' : 'A token got an answer that might mean it was accepted.'],
     unknown: ['neutral', 'Not tested', report.setupProblem ? 'Your server turned away a valid token too so this run proves nothing yet.' : report.mode.passive ? 'Passive mode so no tokens were sent.' : "Token probes couldn't run without a 401 baseline."],
   }[v.locked];
   const vcard = (q, [tone, word, why]) => `<div class="vcard ${tone}"><div class="q">${q}</div><div class="v">${word}</div><p class="why">${why}</p></div>`;
@@ -137,7 +138,7 @@ export function renderHtml(report) {
   <h2 id="ff-title">Fix these first</h2>
   <ol>${fixes.map((f) => `<li class="ff r${f.rank}">
     <span class="ff-tag">${RANK_LABEL[f.rank]}</span>
-    <div class="ff-body"><a href="#${f.id}" class="ff-title"><code class="id">${f.id}</code> ${esc(f.check.title)}</a><p>${esc(f.check.fix)}</p></div>
+    <div class="ff-body"><a href="#${f.id}" class="ff-title"><code class="id">${f.id}</code> ${esc(titleOf(f))}</a><p>${esc(f.check.fix)}</p></div>
   </li>`).join('')}</ol>
 </section>`
     : `<section class="fixfirst clean"><h2>Nothing to fix</h2><p>Every check that ran passed. ${report.mode.authenticated ? '' : 'Add <code>--token</code> and <code>--foreign-token</code> to cover the real-token checks.'}</p></section>`;

@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { scan, TOOL_VERSION } from '../src/scan.js';
 import { renderTerminal, progress } from '../src/report/terminal.js';
 import { renderHtml } from '../src/report/html.js';
 import { renderMarkdown } from '../src/report/markdown.js';
 import { CHECKS } from '../src/catalog.js';
-import { lab } from '../src/lab.js';
+import { lab, freePort } from '../src/lab.js';
 import { recipeFor } from '../src/recipes.js';
 import { failures } from '../src/verdict.js';
 
@@ -18,10 +19,12 @@ Usage
                                        and test it. No real tokens needed.
   doorman <mcp-url>                    Scan a server that's already running.
   doorman explain <check-id>           What a check means, with code to fix it.
+  doorman demo                         See it catch a real bug in a built-in server.
 
 Lab options
   --audience <aud>       The aud your server expects. Default: the resource it publishes.
   --scope <scopes>       Scopes to put in test tokens. Default: whatever your server publishes.
+  --alg <alg>            Signing algorithm for test tokens: RS256 (default), ES256 or EdDSA.
   --env NAME=value       Set a variable for your server. {issuer}, {jwks}, {introspection},
                          {audience} and {url} get filled in. Repeatable.
   --wait <seconds>       How long to wait for your server to answer. Default 30.
@@ -78,6 +81,7 @@ try {
       passive: { type: 'boolean', default: false },
       audience: { type: 'string' },
       scope: { type: 'string' },
+      alg: { type: 'string' },
       env: { type: 'string', multiple: true, default: [] },
       wait: { type: 'string', default: '30' },
       'server-logs': { type: 'boolean', default: false },
@@ -105,7 +109,7 @@ const { values, positionals } = args;
 if (values.version) { console.log(TOOL_VERSION); process.exit(0); }
 if (values.help || !positionals.length) { console.log(HELP); process.exit(values.help ? 0 : 2); }
 
-const color = !values['no-color'] && process.stdout.isTTY && !process.env.NO_COLOR;
+const color = Boolean(!values['no-color'] && process.stdout.isTTY && !process.env.NO_COLOR);
 
 if (positionals[0] === 'explain') {
   const id = (positionals[1] || '').toUpperCase();
@@ -119,6 +123,21 @@ if (positionals[0] === 'explain') {
     for (const [name, code] of Object.entries(r.code)) console.log(`${b(`--- ${name} ---`)}\n${code}\n`);
   }
   process.exit(0);
+}
+
+if (positionals[0] === 'demo') {
+  const port = await freePort();
+  console.log("\nStarting a small MCP server that checks signatures, expiry and issuer but forgot about the audience...");
+  try {
+    const report = await lab(`http://127.0.0.1:${port}/mcp`, {
+      command: [process.execPath, fileURLToPath(new URL('../mocks/lab-server.js', import.meta.url))],
+      env: { PORT: String(port), FLAW: 'ignores-aud' },
+    });
+    console.log(renderTerminal(report, { color, verbose: values.verbose, width: process.stdout.columns || 100, htmlPath: values.html }));
+    if (values.html) { writeFileSync(values.html, renderHtml(report)); console.log(`HTML scorecard: ${values.html}`); }
+    console.log('Now try yours: doorman lab http://127.0.0.1:3000/mcp -- npm start\n');
+    process.exit(0);
+  } catch (e) { die(e.message); }
 }
 
 const isLab = positionals[0] === 'lab';
@@ -151,7 +170,7 @@ try {
   const report = isLab
     ? await lab(target, {
       ...common, command, env,
-      audience: values.audience, scope: values.scope,
+      audience: values.audience, scope: values.scope, alg: values.alg,
       waitMs: (Number(values.wait) || 30) * 1000,
       issuerPort: Number(values['issuer-port']) || 0, issuerHost: values['issuer-host'], issuerUrl: values['issuer-url'],
       onServerLog: values['server-logs'] ? (x) => process.stderr.write(x) : undefined,

@@ -1,19 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:net';
 import { spawn, execFile } from 'node:child_process';
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { lab, labEnv, quoteWin } from '../src/lab.js';
+import { lab, labEnv, quoteWin, freePort } from '../src/lab.js';
 import { startIssuer } from '../src/issuer.js';
-import { CHECKS } from '../src/catalog.js';
+import { CHECKS, titleOf } from '../src/catalog.js';
 import { RECIPES, recipeFor } from '../src/recipes.js';
 import { renderHtml } from '../src/report/html.js';
 import { renderMarkdown } from '../src/report/markdown.js';
 import { renderTerminal } from '../src/report/terminal.js';
 
-const freePort = () => new Promise((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
 const command = [process.execPath, 'mocks/lab-server.js'];
 const flagged = (r) => r.results.filter((x) => x.status === 'fail' || x.status === 'warn').map((x) => `${x.id}:${x.status}`);
 const run = (file, args, env = {}) => new Promise((r) => execFile(process.execPath, [file, ...args], { env: { ...process.env, ...env } }, (e, stdout, stderr) => r({ code: e ? e.code : 0, stdout, stderr })));
@@ -35,6 +33,14 @@ const EXPECT = {
   'introspection': ['A', []],
   'introspection-no-aud': ['F', ['LAB-07:fail', 'AUTH-03:fail']],
   'slash-issuer': ['A', []],
+  'ignores-aud': ['F', ['LAB-07:fail', 'AUTH-03:fail']],
+  'open-get': ['F', ['RS-06:fail']],
+  'open-call': ['F', ['RS-06:fail']],
+  'public-list': ['A', []],
+  'public-list-no-exp': ['F', ['LAB-01:fail']],
+  'checks-scope': ['A', []],
+  'scope-gets-401': ['A', ['LAB-08:fail']],
+  'vague-403': ['A', ['LAB-08:fail']],
 };
 for (const [flaw, [grade, want]] of Object.entries(EXPECT)) {
   test(`lab flaw: ${flaw}`, async () => {
@@ -66,6 +72,12 @@ for (const [flaw, hint] of [
 
 test('--scope fixes the scope case', async () => {
   const r = await labWith('needs-scope', { scope: 'tools:read admin' });
+  assert.equal(r.score.grade, 'A');
+});
+
+test('follows a 403 that names the scope it wants, like a real client', async () => {
+  const r = await labWith('asks-for-scope');
+  assert.equal(r.setupProblem, null);
   assert.equal(r.score.grade, 'A');
 });
 
@@ -203,4 +215,60 @@ test('issuer answers with trailing or doubled slashes', async () => {
       assert.equal((await fetch(`${i.issuer}${p}`)).status, 200, p);
     }
   } finally { await i.close(); }
+});
+
+for (const alg of ['ES256', 'EdDSA']) {
+  test(`--alg ${alg} works end to end`, async () => {
+    const r = await labWith('none', { alg, env: { ALG: alg } });
+    assert.deepEqual(flagged(r), []);
+    assert.equal(r.score.verdicts.locked, 'yes');
+    assert.equal(r.results.find((x) => x.id === 'TOK-04').status, 'pass', 'algorithm confusion runs on any public key');
+    assert.deepEqual(flagged(await labWith('trusts-kid', { alg, env: { ALG: alg } })), ['LAB-04:fail', 'LAB-05:fail']);
+  });
+}
+
+test('wrong signing algorithm points at --alg', async () => {
+  const r = await labWith('none', { env: { ALG: 'ES256' } });
+  assert.match(r.setupProblem, /--alg/);
+  await assert.rejects(labWith('none', { alg: 'HS256' }), /--alg must be one of/);
+});
+
+test('a dropped connection is never counted as a rejection', async () => {
+  const r = await labWith('hangs-up');
+  assert.equal(r.score.verdicts.locked, 'unclear');
+  assert.ok(flagged(r).includes('LAB-01:warn'));
+  assert.match(renderTerminal(r, { color: false }), /got no answer at all/);
+});
+
+test('scope check: what each answer means', async () => {
+  const get = async (flaw) => (await labWith(flaw)).results.find((x) => x.id === 'LAB-08');
+  assert.equal((await get('none')).status, 'info');
+  assert.match((await get('checks-scope')).detail, /403 asking for "tools:read"/);
+  assert.match((await get('vague-403')).detail, /insufficient_scope/);
+  assert.match((await get('scope-gets-401')).detail, /log the user in again/);
+});
+
+test('CLI demo runs with nothing installed and catches the audience bug', async () => {
+  const r = await run('bin/doorman.js', ['demo']);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /AUTH-03[\s\S]*Door locked: NO/);
+});
+
+test('the version is the same everywhere', async () => {
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+  assert.equal((await run('bin/doorman.js', ['--version'])).stdout.trim(), version);
+  assert.match(readFileSync('CHANGELOG.md', 'utf8'), new RegExp(`## ${version.replaceAll('.', '\\.')}`));
+  assert.match(readFileSync('src/http.js', 'utf8'), new RegExp(`check/${version.split('.').slice(0, 2).join('\\.')} `));
+});
+
+test('every check is documented', () => {
+  const docs = readFileSync('docs/checks.md', 'utf8');
+  for (const id of Object.keys(CHECKS)) assert.ok(docs.includes(`| ${id} | ${CHECKS[id].level} |`), id);
+});
+
+test('failures are named after the problem, and only when it is certain', () => {
+  for (const [id, c] of Object.entries(CHECKS)) if (c.critical || c.blocking) assert.ok(c.problem, `${id} needs a problem line`);
+  assert.equal(titleOf({ id: 'LAB-01', status: 'fail' }), 'Accepts an expired token');
+  assert.equal(titleOf({ id: 'LAB-01', status: 'fail', critical: false }), CHECKS['LAB-01'].title);
+  assert.equal(titleOf({ id: 'LAB-01', status: 'pass' }), CHECKS['LAB-01'].title);
 });

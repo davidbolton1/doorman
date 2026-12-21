@@ -2,18 +2,19 @@
 // hand your server tokens that are perfect except for one thing. Binds to localhost, keeps its key in
 // memory and disappears when the scan ends.
 import http from 'node:http';
-import { generateKeyPairSync, createSign, createVerify, randomBytes } from 'node:crypto';
-import { b64url } from './jwt.js';
+import { randomBytes } from 'node:crypto';
+import { ALGS, b64url, makeKeyPair, signData, verifyData } from './jwt.js';
 
 const KID = 'doorman-lab-1';
 export const FOREIGN_AUDIENCE = 'https://some-other-api.doorman.invalid';
 const FOREIGN_ISSUER = 'https://some-other-issuer.doorman.invalid';
 const now = () => Math.floor(Date.now() / 1000);
 
-export async function startIssuer({ host = '127.0.0.1', port = 0, publicUrl = null } = {}) {
-  const good = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const evil = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const jwkOf = (pair, kid) => ({ ...pair.publicKey.export({ format: 'jwk' }), kid, use: 'sig', alg: 'RS256' });
+export async function startIssuer({ host = '127.0.0.1', port = 0, publicUrl = null, alg = 'RS256' } = {}) {
+  if (!ALGS.includes(alg)) throw new Error(`--alg must be one of ${ALGS.join(', ')}, got "${alg}"`);
+  const good = makeKeyPair(alg);
+  const evil = makeKeyPair(alg);
+  const jwkOf = (pair, kid) => ({ ...pair.publicKey.export({ format: 'jwk' }), kid, use: 'sig', alg });
   const hits = { metadata: 0, jwks: 0, introspect: 0, attackerKeys: 0 };
   let issuer = '';
 
@@ -30,12 +31,12 @@ export async function startIssuer({ host = '127.0.0.1', port = 0, publicUrl = nu
     client_id_metadata_document_supported: true,
     authorization_response_iss_parameter_supported: true,
     subject_types_supported: ['public'],
-    id_token_signing_alg_values_supported: ['RS256'],
+    id_token_signing_alg_values_supported: [alg],
   });
 
   function sign(payload, { key = good.privateKey, header = {} } = {}) {
-    const data = `${b64url(JSON.stringify({ alg: 'RS256', typ: 'at+jwt', kid: KID, ...header }))}.${b64url(JSON.stringify(payload))}`;
-    return `${data}.${b64url(createSign('RSA-SHA256').update(data).sign(key))}`;
+    const data = `${b64url(JSON.stringify({ alg, typ: 'at+jwt', kid: KID, ...header }))}.${b64url(JSON.stringify(payload))}`;
+    return `${data}.${signData(alg, data, key)}`;
   }
 
   const claims = ({ audience, scope }, over = {}) => {
@@ -51,6 +52,7 @@ export async function startIssuer({ host = '127.0.0.1', port = 0, publicUrl = nu
   const mint = {
     valid: (o) => sign(claims(o)),
     foreign: (o) => sign(claims({ ...o, audience: FOREIGN_AUDIENCE })),
+    noScope: (o) => sign(claims({ ...o, scope: '' })),
     noAudience: (o) => sign(claims(o, { aud: undefined })),
     expired: (o) => sign(claims(o, { iat: now() - 7200, exp: now() - 3600 })),
     notYetValid: (o) => sign(claims(o, { nbf: now() + 3600, exp: now() + 7200 })),
@@ -70,8 +72,8 @@ export async function startIssuer({ host = '127.0.0.1', port = 0, publicUrl = nu
       const [h, p, s] = token.split('.');
       const header = JSON.parse(Buffer.from(h, 'base64url'));
       const body = JSON.parse(Buffer.from(p, 'base64url'));
-      const ok = header.alg === 'RS256' && header.kid === KID
-        && createVerify('RSA-SHA256').update(`${h}.${p}`).verify(good.publicKey, Buffer.from(s, 'base64url'))
+      const ok = header.alg === alg && header.kid === KID
+        && verifyData(alg, `${h}.${p}`, good.publicKey, s)
         && body.iss === issuer && body.exp > now() && !(body.nbf > now());
       return ok ? { active: true, token_type: 'Bearer', ...body } : { active: false };
     } catch { return { active: false }; }
@@ -99,7 +101,7 @@ export async function startIssuer({ host = '127.0.0.1', port = 0, publicUrl = nu
   issuer = (publicUrl || `http://127.0.0.1:${server.address().port}`).replace(/\/$/, '');
 
   return {
-    issuer, hits, mint,
+    issuer, alg, hits, mint,
     publicJwk: jwkOf(good, KID),
     metadata: metadata(),
     close: () => new Promise((r) => { server.closeAllConnections(); server.close(r); }),

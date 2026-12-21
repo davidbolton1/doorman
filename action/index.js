@@ -2,7 +2,7 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { scan } from '../src/scan.js';
 import { lab } from '../src/lab.js';
-import { CHECKS } from '../src/catalog.js';
+import { CHECKS, titleOf } from '../src/catalog.js';
 import { failures } from '../src/verdict.js';
 import { renderHtml } from '../src/report/html.js';
 import { renderMarkdown } from '../src/report/markdown.js';
@@ -34,7 +34,7 @@ async function main() {
       env[line.slice(0, i)] = line.slice(i + 1);
     }
     report = await lab(url, {
-      command, env, audience: input('audience') || undefined, scope: input('scope') || undefined, waitMs: (Number(input('wait')) || 60) * 1000,
+      command, env, audience: input('audience') || undefined, scope: input('scope') || undefined, alg: input('alg') || undefined, waitMs: (Number(input('wait')) || 60) * 1000,
     });
   } else {
     report = await scan(url, { token: secrets[0], foreignToken: input('foreign-token') || undefined, passive: input('passive') === 'true' });
@@ -53,7 +53,7 @@ async function main() {
   for (const r of report.results) {
     if (r.status !== 'fail' && r.status !== 'warn') continue;
     const kind = breaking.has(r.id) ? 'error' : r.status === 'warn' || ignore.includes(r.id) ? 'notice' : 'warning';
-    console.log(`::${kind} title=${escProp(`${r.id} ${CHECKS[r.id].title}`)}::${esc(`${r.detail} Fix: ${CHECKS[r.id].fix}`)}`);
+    console.log(`::${kind} title=${escProp(`${r.id} ${titleOf(r)}`)}::${esc(`${r.detail} Fix: ${CHECKS[r.id].fix}`)}`);
   }
   if (breaking.size) process.exitCode = 1;
 }

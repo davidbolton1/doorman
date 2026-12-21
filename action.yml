@@ -14,6 +14,8 @@ inputs:
     description: The aud your server expects. Defaults to the resource it publishes.
   scope:
     description: Scopes to put in test tokens. Defaults to what your server publishes.
+  alg:
+    description: Signing algorithm for test tokens, RS256 (default), ES256 or EdDSA
   env:
     description: Extra variables for your server, one NAME=value per line. {issuer}, {jwks}, {introspection}, {audience} and {url} get filled in.
   token:
@@ -38,7 +40,7 @@ outputs:
   grade:
     description: A to F, or N/A
   locked:
-    description: yes, no, unclear or unknown
+    description: yes, no, probably, unclear or unknown
   connect:
     description: yes, no or open
   failed:

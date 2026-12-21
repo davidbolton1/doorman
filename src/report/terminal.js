@@ -1,4 +1,4 @@
-import { CHECKS, GROUPS } from '../catalog.js';
+import { CHECKS, GROUPS, titleOf } from '../catalog.js';
 import { recipeFor } from '../recipes.js';
 import { headline, fixList, RANK_LABEL } from './summary.js';
 
@@ -59,7 +59,7 @@ export function renderTerminal(report, { color = true, verbose = false, width = 
 
     for (const r of verbose ? rows : problems) {
       const def = CHECKS[r.id];
-      out.push(`    ${icon[r.status]} ${dim(r.id.padEnd(7))} ${r.status === 'skip' ? dim(def.title) : def.title} ${dim('[')}${lvl(def.level)}${dim(']')}`);
+      out.push(`    ${icon[r.status]} ${dim(r.id.padEnd(7))} ${r.status === 'skip' ? dim(def.title) : titleOf(r)} ${dim('[')}${lvl(def.level)}${dim(']')}`);
       if (r.status === 'fail' || r.status === 'warn' || verbose) out.push(...wrap(r.detail, '              ', w).map((l) => (r.status === 'skip' ? dim(l) : l)));
       if (r.status === 'fail' || r.status === 'warn') out.push(...wrap(`Fix: ${def.fix}`, '              ', w).map((l, i) => (i === 0 ? l.replace('Fix:', cyan('Fix:')) : l)));
     }
@@ -70,7 +70,7 @@ export function renderTerminal(report, { color = true, verbose = false, width = 
   const g = score.grade;
   const gradeColor = g === 'A' ? green : g === 'B' || g === 'C' ? yellow : g === 'N/A' ? cyan : red;
   const connect = { yes: green('yes'), no: red('no'), open: cyan('no auth required') }[score.verdicts.connect];
-  const locked = { yes: green('yes'), no: red(bold('NO')), unclear: yellow('unclear'), unknown: dim('not tested') }[score.verdicts.locked];
+  const locked = { yes: green('yes'), no: red(bold('NO')), probably: yellow('probably'), unclear: yellow('unclear'), unknown: dim('not tested') }[score.verdicts.locked];
   out.push(`${bold('Grade')} ${gradeColor(bold(g))} ${g === 'N/A' ? '' : dim(`(${score.points}/100)`)}   ${bold('Clients can connect:')} ${connect}   ${bold('Door locked:')} ${locked}`);
   out.push(...wrap(headline(report), '', w));
 
@@ -80,7 +80,7 @@ export function renderTerminal(report, { color = true, verbose = false, width = 
     out.push(bold('Fix first'));
     fixes.slice(0, 5).forEach((f, i) => {
       const tag = f.rank === 0 ? red(RANK_LABEL[0]) : f.rank <= 2 ? red(RANK_LABEL[f.rank]) : f.rank === 3 ? yellow(RANK_LABEL[3]) : dim(RANK_LABEL[f.rank]);
-      out.push(`  ${i + 1}. ${f.id.padEnd(7)} ${f.check.title} ${dim('·')} ${tag}`);
+      out.push(`  ${i + 1}. ${f.id.padEnd(7)} ${titleOf(f)} ${dim('·')} ${tag}`);
     });
     if (fixes.length > 5) out.push(dim(`     and ${fixes.length - 5} more`));
     const coded = fixes.find((f) => recipeFor(f.id));

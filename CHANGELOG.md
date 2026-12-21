@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0
+
+Doorman was too sure of itself in a few places so this one is mostly about earning the word "locked".
+
+- **"Door locked: yes" now needs proof.** A server that rejects everyone used to get a yes. Without a good token to compare with you now get "probably".
+- **No answer isn't a rejection.** If a bad token makes your server crash or hang up you get "unclear" and a pointer to your logs.
+- **RS-06 (new):** finds servers that ask for a token on the first request but let a tool call or a GET stream through with none.
+- **LAB-08 (new):** a token that's only missing a scope should get a 403 that names the scope and not a 401 that logs the user out.
+- Servers that let anyone list tools but protect tool calls now get a full scan. They used to be written off as having no auth.
+- `doorman demo` shows it working on a built-in server.
+- `--alg` for servers that only take ES256 or EdDSA. The algorithm confusion test covers those keys now too.
+- If the good token gets a 403 that names a scope, lab mode asks for that scope and tries again like a real client would.
+- The FastMCP fix puts scopes on the auth provider. On the verifier a missing scope turns into a 401.
+- Piped output and CI logs no longer have color codes in them.
+
 ## 1.0.0
 
 - `doorman lab` starts your server against a throwaway login server and tests it with tokens that are signed correctly but wrong in one way each. No real credentials needed.

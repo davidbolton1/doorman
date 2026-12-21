@@ -235,3 +235,15 @@ test('HTML report leads with the bottom line and a prioritized fix list', async 
     await clean.close();
   } finally { await m.close(); }
 });
+
+test('no valid token means "probably", never "yes"', async () => {
+  const m = await startMock();
+  try {
+    const r = await scan(m.url, { delayMs: 0 });
+    assert.equal(r.score.verdicts.locked, 'probably');
+    assert.match(renderTerminal(r, { color: false }), /rejects everyone would look the same/);
+    assert.match(renderHtml(r), />Probably</);
+    const expired = await scan(m.url, { token: m.mint({ exp: -60 }), delayMs: 0 });
+    assert.equal(expired.score.verdicts.locked, 'probably', 'a refused --token proves nothing either');
+  } finally { await m.close(); }
+});

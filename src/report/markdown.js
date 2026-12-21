@@ -1,5 +1,5 @@
 // Compact markdown summary, sized for a PR comment or $GITHUB_STEP_SUMMARY.
-import { CHECKS } from '../catalog.js';
+import { CHECKS, titleOf } from '../catalog.js';
 import { RECIPES, recipeFor } from '../recipes.js';
 import { headline } from './summary.js';
 
@@ -9,7 +9,7 @@ export function renderMarkdown(report) {
   const { score } = report;
   const icon = { pass: '✅', fail: '❌', warn: '⚠️', skip: '➖', info: 'ℹ️' };
   const connect = { yes: 'yes', no: '**no**', open: 'no auth required' }[score.verdicts.connect];
-  const locked = { yes: 'yes', no: '**NO**', unclear: '**unclear**', unknown: 'not tested' }[score.verdicts.locked];
+  const locked = { yes: 'yes', no: '**NO**', probably: 'probably', unclear: '**unclear**', unknown: 'not tested' }[score.verdicts.locked];
   const n = score.counts;
   const lines = [
     `## Doorman: Grade ${score.grade}${score.grade === 'N/A' ? '' : ` (${score.points}/100)`}`,
@@ -20,14 +20,14 @@ export function renderMarkdown(report) {
     '',
   ];
   if (report.setupProblem) lines.push('> [!WARNING]', `> ${headline(report)}`, '');
-  else if (score.critical) lines.push('> [!CAUTION]', '> Forged or misdirected tokens were accepted. Treat this as a security incident, not a style issue.', '');
+  else if (score.critical) lines.push('> [!CAUTION]', `> ${headline(report)} Treat this as a security incident and not a style issue.`, '');
 
   const problems = report.results.filter((r) => r.status === 'fail' || r.status === 'warn');
   if (problems.length) {
     lines.push('| | Check | Level | What happened | Fix |', '|---|---|---|---|---|');
     for (const r of problems) {
       const c = CHECKS[r.id];
-      lines.push(`| ${icon[r.status]} | **${r.id}** [${cell(c.title)}](${c.ref.url}) | ${c.level} | ${cell(r.detail)} | ${cell(c.fix)} |`);
+      lines.push(`| ${icon[r.status]} | **${r.id}** [${cell(titleOf(r))}](${c.ref.url}) | ${c.level} | ${cell(r.detail)} | ${cell(c.fix)} |`);
     }
   } else {
     lines.push('No failures or warnings.');

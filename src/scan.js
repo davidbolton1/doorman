@@ -3,14 +3,14 @@ import { CHECKS, SPEC_VERSION } from './catalog.js';
 import { Transcript, request, isHttpsOrLocal, isLocalhost } from './http.js';
 import { bearerChallenge } from './www-authenticate.js';
 import {
-  decodeJwt, forgeNoneToken, forgeEmbeddedJwkToken, forgeAlgConfusionTokens, garbageToken, malformedToken,
+  ALGS, decodeJwt, forgeNoneToken, forgeEmbeddedJwkToken, forgeAlgConfusionTokens, garbageToken, malformedToken,
 } from './jwt.js';
 
-export const TOOL_VERSION = '1.0.0';
+export const TOOL_VERSION = '1.1.0';
 const LEGACY_VERSION = '2025-11-25';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TOKEN_IDS = ['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', 'TOK-05', 'TOK-06', 'AUTH-01', 'AUTH-02', 'AUTH-03', 'AUTH-04'];
-const LAB_IDS = ['LAB-01', 'LAB-02', 'LAB-03', 'LAB-04', 'LAB-05', 'LAB-06', 'LAB-07'];
+const LAB_IDS = ['LAB-01', 'LAB-02', 'LAB-03', 'LAB-04', 'LAB-05', 'LAB-06', 'LAB-07', 'LAB-08'];
 const AS_IDS = ['AS-01', 'AS-02', 'AS-03', 'AS-04', 'AS-05', 'AS-06', 'AS-07', 'AS-08'];
 const META_IDS = ['PRM-01', 'PRM-02', 'PRM-03', 'PRM-04', 'PRM-05', 'PRM-06', 'AS-01', 'AS-02', 'AS-03', 'AS-04', 'AS-05', 'AS-06', 'AS-07', 'AS-08'];
 
@@ -40,6 +40,19 @@ export function probeShapes() {
       }),
     },
   ];
+}
+
+// Calls a tool that can't exist, so nothing runs even when a server lets it through.
+export function callShape(version) {
+  const name = 'doorman-probe-no-such-tool';
+  const base = probeShapes().find((s) => s.name === version);
+  const params = { name, arguments: {} };
+  if (version === SPEC_VERSION) params._meta = JSON.parse(base.body).params._meta;
+  return {
+    name: `${version} tools/call`,
+    headers: { ...base.headers, 'mcp-protocol-version': version, ...(version === SPEC_VERSION ? { 'mcp-method': 'tools/call', 'mcp-name': name } : {}) },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params }),
+  };
 }
 
 // Path insertion per RFC 8414 Section 3.1 and RFC 9728 Section 3.1: drop a terminating slash, insert after the host.
@@ -97,7 +110,7 @@ export async function scan(target, opts = {}) {
   const started = Date.now();
   const ctx = {
     target, prm: null, prmUrl: null, prmVia: null, authServers: [], asMetadata: [],
-    probeShape: null, open: false, acceptedStatus: null, realClaims: null,
+    probeShape: null, open: false, publicList: false, acceptedStatus: null, realClaims: null,
   };
 
   const set = (id, status, detail, evidence = [], extra = {}) => {
@@ -134,17 +147,25 @@ export async function scan(target, opts = {}) {
     const preAuth = [400, 404, 405, 406, 415].includes(r.status) && !r.headers.get('www-authenticate');
     if (!preAuth) break;
   }
+  // Some servers let anyone list tools and only ask for a token when a tool gets called.
+  if (probe.status >= 200 && probe.status < 300) {
+    const shape = callShape(probe.shape.name);
+    const r = await req(target, { method: 'POST', headers: shape.headers, body: shape.body, label: 'Unauthenticated tools/call' });
+    if (r.ok && r.status === 401) { probe = { ...r, shape, listIdx: probe.idx }; ctx.publicList = true; }
+  }
   ctx.probeShape = probe.shape;
   const challengeHeader = probe.headers.get('www-authenticate');
   const challenge = bearerChallenge(challengeHeader);
 
-  if (probe.status === 401) {
+  if (ctx.publicList) {
+    set('RS-01', 'pass', 'Listing works without a token and tools/call gets a 401, so this server only protects tool calls. The rest of the scan uses tools/call.', [probe.listIdx, probe.idx]);
+  } else if (probe.status === 401) {
     set('RS-01', 'pass', `Got 401 with no token (${probe.shape.name} request shape).`, probe.idx);
   } else if (probe.status >= 300 && probe.status < 400) {
     set('RS-01', 'fail', `Got ${probe.status} redirect to ${probe.headers.get('location') || '(no Location)'} instead of 401. MCP clients don't follow a browser login redirect.`, probe.idx);
   } else if (probe.status >= 200 && probe.status < 300) {
     ctx.open = true;
-    set('RS-01', 'fail', `Server answered ${probe.status} to a request with no token. Either it has no authorization at all or auth isn't enforced on this endpoint. Authorization is optional in MCP so ignore this if the server is meant to be public.`, probe.idx);
+    set('RS-01', 'fail', `Server answered ${probe.status} to a request with no token. Either it has no authorization at all or auth isn't enforced on this endpoint. Authorization is optional in MCP so ignore this if the server is meant to be public. If only some of your tools need a token Doorman can't tell from out here.`, probe.idx);
   } else if (probe.status === 403) {
     set('RS-01', 'fail', `Got 403 instead of 401. A missing token is an authentication problem (401), not a permissions problem (403), and clients only start the OAuth flow on 401.${Object.keys(extraHeaders).length ? '' : ' If an API gateway or WAF sits in front of the server, pass whatever header it needs with -H and scan again.'}`, probe.idx);
   } else if (probe.status === 404 || probe.status === 405) {
@@ -154,7 +175,7 @@ export async function scan(target, opts = {}) {
   }
 
   if (ctx.open) {
-    skip(['RS-02', 'RS-03', 'RS-04', ...META_IDS, ...TOKEN_IDS, ...LAB_IDS], 'Skipped because the server does not require a token.');
+    skip(['RS-02', 'RS-03', 'RS-04', 'RS-06', ...META_IDS, ...TOKEN_IDS, ...LAB_IDS], 'Skipped because the server does not require a token.');
     return finish();
   }
 
@@ -166,6 +187,9 @@ export async function scan(target, opts = {}) {
 
   if (challenge?.params.scope) set('RS-04', 'pass', `Challenge asks for scope "${challenge.params.scope}".`, probe.idx);
   else set('RS-04', 'fail', 'No scope parameter. Clients fall back to scopes_supported, or request no scope at all.', probe.idx);
+
+  if (probe.status === 401) await checkEveryRequest();
+  else skip(['RS-06'], `Skipped because the no-token request got ${probe.status} instead of 401.`);
 
   // ---- Protected Resource Metadata discovery -----------------------------
   const tried = [];
@@ -229,13 +253,34 @@ export async function scan(target, opts = {}) {
   if (ctx.noControl) return finish();
   if (passive) skip(['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', 'TOK-05', 'TOK-06'], 'Skipped in passive mode.');
   else await checkForgedTokens();
-  if (lab && results.get('AUTH-01').status === 'pass') await checkLabTokens();
+  if (lab && results.get('AUTH-01').status === 'pass') { await checkLabTokens(); await checkMissingScope(); }
   if (token && results.get('AUTH-01')?.status === 'pass') await checkRealTokenRest();
   else if (!token) skip(['AUTH-01', 'AUTH-02', 'AUTH-03', 'AUTH-04'], 'Pass --token (and --foreign-token) to run these.');
 
   return finish();
 
   // =========================================================================
+
+  // Auth that only guards one door: the first POST gets a 401 but a GET stream or a tool call walks in.
+  async function checkEveryRequest() {
+    const evs = []; const holes = []; const odd = [];
+    if (!ctx.publicList) {
+      const shape = callShape(ctx.probeShape.name);
+      const r = await probeWith(null, 'tools/call with no token', { shape });
+      evs.push(r.idx);
+      if (r.ok && r.status >= 200 && r.status < 300) holes.push(`tools/call with no token got ${r.status} instead of 401, so tool calls skip the auth check`);
+      else if (!r.ok) odd.push(`tools/call with no token got no answer (${r.error})`);
+      else if (r.status !== 401 && r.status !== 403 && !bearerChallenge(r.headers.get('www-authenticate'))) odd.push(`tools/call with no token got ${r.status} instead of 401, which can mean the request was handled before auth ran`);
+    }
+    const g = await req(target, { headers: { accept: 'text/event-stream' }, label: 'GET stream with no token' });
+    evs.push(g.idx);
+    const streaming = g.ok && g.status >= 200 && g.status < 300 && /text\/event-stream/i.test(g.headers.get('content-type') || '');
+    if (streaming) holes.push(`GET opened an event stream (${g.status}) with no token, so anyone can listen to what the server sends`);
+    const line = (x) => `${x.join('. ').replace(/^./, (c) => c.toUpperCase())}.`;
+    if (holes.length) set('RS-06', 'fail', line([...holes, ...odd]), evs);
+    else if (odd.length) set('RS-06', 'warn', line(odd), evs);
+    else set('RS-06', 'pass', `${ctx.publicList ? '' : 'tools/call with no token got turned away too. '}GET with no token got ${g.ok ? g.status : `no answer (${g.error})`} and no event stream.`, evs);
+  }
 
   function checkPrm() {
     const prm = ctx.prm;
@@ -387,7 +432,7 @@ export async function scan(target, opts = {}) {
   // Decides whether a token that should have been rejected got through.
   // The no-token baseline was a 401 on the same request, so anything else needs explaining.
   async function judgeRejection(id, r, what, authValue, probeOpts = {}) {
-    if (!r.ok) return set(id, 'skip', `Request failed: ${r.error}`, r.idx);
+    if (!r.ok) return set(id, 'warn', `${what} got no answer (${r.error}). That isn't a rejection. The token may have crashed something so check your server's logs.`, r.idx, { inconclusive: true });
     const ch = bearerChallenge(r.headers.get('www-authenticate'));
     if (r.status === 401) return set(id, 'pass', `${what} got 401.`, r.idx);
     if (r.status >= 200 && r.status < 300) {
@@ -405,6 +450,10 @@ export async function scan(target, opts = {}) {
     // A 4xx with no Bearer challenge. Either auth passed and the request body bothered the server
     // (common when it speaks an older protocol version) or the rejection is missing its required challenge.
     // Retrying with the other request shape tells them apart.
+    // On a server with a public list the other shape is public too, so there's nothing to learn from it.
+    if (ctx.publicList) {
+      return set(id, 'fail', `${what} got ${r.status} with no WWW-Authenticate challenge. The same call with no token got 401 so this most likely means the token passed auth and the server then objected to the made-up tool name. Confirm by hand.`, r.idx, { critical: false });
+    }
     const other = probeShapes().find((s) => s.name !== ctx.probeShape.name);
     const retry = await probeWith(authValue, `${what} (retried with ${other.name} request shape)`, { ...probeOpts, shape: other });
     const ev = [r.idx, retry.idx];
@@ -424,6 +473,8 @@ export async function scan(target, opts = {}) {
     const forged = real
       ? { issuer: real.iss ?? issuer, audience: real.aud ?? resource, scope: real.scope }
       : { issuer, audience: resource };
+    const alg = lab?.alg || decodeJwt(token)?.header?.alg;
+    if (ALGS.includes(alg)) forged.alg = alg;
     ctx.forgedFrom = lab ? 'a valid lab token' : real ? 'your real token' : 'the advertised issuer and resource';
     const responses = [];
     const run = async (id, authValue, label, what) => {
@@ -448,7 +499,7 @@ export async function scan(target, opts = {}) {
     }
 
     const r6 = await probeWith(`Bearer ${malformedToken()}`, 'Malformed token', { reveal: true });
-    if (!r6.ok) set('TOK-06', 'skip', `Request failed: ${r6.error}`, r6.idx);
+    if (!r6.ok) set('TOK-06', 'fail', `A malformed token got no answer at all (${r6.error}), which usually means the server crashed or dropped the connection.`, r6.idx, { inconclusive: true });
     else if (r6.status >= 500) set('TOK-06', 'fail', `Malformed token caused HTTP ${r6.status}.`, r6.idx);
     else if (r6.status >= 200 && r6.status < 300) set('TOK-06', 'fail', `Malformed token was ACCEPTED (HTTP ${r6.status}).`, r6.idx, { critical: true });
     else set('TOK-06', 'pass', `Malformed token got ${r6.status}.`, r6.idx);
@@ -460,8 +511,8 @@ export async function scan(target, opts = {}) {
     const jr = lab
       ? { ok: true, json: { keys: [lab.publicJwk] } }
       : await getJson(jwksUri, 'Issuer JWKS (for algorithm confusion probe)');
-    const keys = (jr.ok && Array.isArray(jr.json?.keys) ? jr.json.keys : []).filter((k) => k.kty === 'RSA').slice(0, 2);
-    if (!keys.length) { set('TOK-04', 'skip', "JWKS has no RSA keys, so RS256/HS256 confusion doesn't apply.", jr.idx); return null; }
+    const keys = (jr.ok && Array.isArray(jr.json?.keys) ? jr.json.keys : []).filter((k) => ['RSA', 'EC', 'OKP'].includes(k.kty)).slice(0, 2);
+    if (!keys.length) { set('TOK-04', 'skip', "The issuer's JWKS has no public keys to confuse.", jr.idx); return null; }
     let last = null; let lastAuth = null;
     for (const k of keys) {
       let tokens;
@@ -474,7 +525,7 @@ export async function scan(target, opts = {}) {
       if (last?.ok && last.status !== 401) break;
     }
     if (!last) { set('TOK-04', 'skip', 'Could not build a key from the JWKS.', jr.idx); return null; }
-    await judgeRejection('TOK-04', last, `An HS256 token signed with your public RSA key as the HMAC secret${mirror}`, lastAuth, { reveal: true });
+    await judgeRejection('TOK-04', last, `An HS256 token signed with your public key as the HMAC secret${mirror}`, lastAuth, { reveal: true });
     if (jr.idx !== undefined) results.get('TOK-04').evidence.unshift(jr.idx);
     return last;
   }
@@ -484,10 +535,22 @@ export async function scan(target, opts = {}) {
     let r1 = await probeWith(`Bearer ${token}`, label, { authVar: '$DOORMAN_TOKEN' });
     // A 4xx with no challenge usually means auth passed and the server wants the other protocol version.
     // If the other request shape gets a clean success, use it for everything that follows.
-    if (r1.ok && r1.status >= 400 && r1.status < 500 && ![401, 403].includes(r1.status) && !bearerChallenge(r1.headers.get('www-authenticate'))) {
+    if (!ctx.publicList && r1.ok && r1.status >= 400 && r1.status < 500 && ![401, 403].includes(r1.status) && !bearerChallenge(r1.headers.get('www-authenticate'))) {
       const other = probeShapes().find((x) => x.name !== ctx.probeShape.name);
       const retry = await probeWith(`Bearer ${token}`, `${label}, ${other.name} request shape`, { authVar: '$DOORMAN_TOKEN', shape: other });
       if (retry.ok && retry.status >= 200 && retry.status < 300) { ctx.probeShape = other; r1 = retry; }
+    }
+    // Do what a real client would: if the 403 names a scope, ask for it and try once more.
+    if (lab && r1.status === 403) {
+      const asked = bearerChallenge(r1.headers.get('www-authenticate'))?.params;
+      const have = ctx.labAim.scope.split(' ').filter(Boolean);
+      const extra = (asked?.error === 'insufficient_scope' && asked.scope ? asked.scope.split(/\s+/) : []).filter((x) => x && !have.includes(x));
+      if (extra.length) {
+        ctx.labAim.scope = [...have, ...extra].join(' ');
+        token = lab.mint.valid(ctx.labAim);
+        foreignToken = lab.mint.foreign(ctx.labAim);
+        r1 = await probeWith(`Bearer ${token}`, `${label}, with the scope the 403 asked for`);
+      }
     }
     const refused = r1.ok && Boolean(bearerChallenge(r1.headers.get('www-authenticate')));
     if (!r1.ok || r1.status === 401 || r1.status === 403 || (lab && (refused || r1.status >= 500))) {
@@ -518,10 +581,10 @@ export async function scan(target, opts = {}) {
     if (r.status >= 500) return `${head} Your server errored on a good token so check its logs (--server-logs shows them).`;
     if (r.status === 403) return `${head} That usually means a missing scope. Doorman asked for "${ctx.labAim.scope || 'none'}", so pass --scope with what your server wants.`;
     if (!hits.metadata && !hits.jwks && !hits.introspect) {
-      return `${head} Your server never contacted the lab issuer so it's probably still pointed at your real one. Make it read ${lab.issuer} from DOORMAN_ISSUER or map your own variable with --env MY_ISSUER={issuer}.`;
+      return `${head} Your server never contacted the lab issuer so it's probably still pointed at your real one. Make it read ${lab.issuer} from DOORMAN_ISSUER or map your own variable with --env MY_ISSUER={issuer}. If it already does, it may only take a different signing algorithm than ${lab.alg}, which --alg sets.`;
     }
     if (!hits.jwks && !hits.introspect) return `${head} Your server read the lab issuer's metadata but never fetched its keys or called introspection so check how it loads signing keys.`;
-    return `${head} Your server did fetch keys from the lab issuer so the audience is the likely mismatch. The token's aud was "${ctx.labAim.audience}". If your server expects something else pass --audience.`;
+    return `${head} Your server did fetch keys from the lab issuer so the audience is the likely mismatch. The token's aud was "${ctx.labAim.audience}". If your server expects something else pass --audience. If it only takes one signing algorithm pass --alg, since these tokens use ${lab.alg}.`;
   }
 
   async function checkLabTokens() {
@@ -543,6 +606,26 @@ export async function scan(target, opts = {}) {
         set(id, 'warn', 'The token was rejected but your server fetched the key URL it pointed at first. Anyone can use that to make your server request a URL of their choosing (SSRF).', r.idx);
       }
     }
+  }
+
+  async function checkMissingScope() {
+    const wanted = ctx.labAim.scope;
+    if (!wanted) return set('LAB-08', 'skip', "Your server doesn't publish any scopes so there's nothing to leave out.");
+    const r = await probeWith(`Bearer ${lab.mint.noScope(ctx.labAim)}`, 'Valid token with no scopes');
+    const what = 'A valid token with no scopes';
+    if (!r.ok) return set('LAB-08', 'warn', `${what} got no answer (${r.error}).`, r.idx);
+    const p = bearerChallenge(r.headers.get('www-authenticate'))?.params;
+    if ((r.status >= 200 && r.status < 300) || (r.status === ctx.acceptedStatus && !p)) {
+      return set('LAB-08', 'info', `${what} got ${r.status} even though the server publishes "${wanted}". That's fine if you check scopes inside each tool and worth a look if you don't.`, r.idx);
+    }
+    if (r.status === 401) return set('LAB-08', 'fail', `${what} got 401. The token is good, it just can't do this, so clients will throw it away and log the user in again instead of asking for more access.`, r.idx);
+    if (r.status !== 403) return set('LAB-08', 'warn', `${what} got ${r.status} instead of 403.`, r.idx);
+    const missing = [];
+    if (p?.error !== 'insufficient_scope') missing.push('error="insufficient_scope"');
+    if (!p?.scope) missing.push('scope');
+    if (!p?.resource_metadata) missing.push('resource_metadata');
+    if (missing.length) return set('LAB-08', 'fail', `${what} got a 403 with no ${missing.join(', ')} in the challenge so clients can't tell what to ask for.`, r.idx);
+    return set('LAB-08', 'pass', `${what} got 403 asking for "${p.scope}".`, r.idx);
   }
 
   async function checkRealTokenRest() {
@@ -626,12 +709,14 @@ export function score(results, { noControl = false } = {}) {
   if (blocking && 'ABC'.includes(grade)) grade = 'D';
   if (critical) grade = 'F';
   if (open || noControl) grade = 'N/A';
-  const tokenIds = ['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', ...LAB_IDS, 'AUTH-02', 'AUTH-03'];
+  const tokenIds = ['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', ...LAB_IDS.filter((x) => x !== 'LAB-08'), 'AUTH-02', 'AUTH-03'];
   const tokenRan = results.some((r) => tokenIds.includes(r.id) && r.status !== 'skip');
-  const unsure = results.some((r) => tokenIds.includes(r.id) && r.status === 'fail' && r.critical === false);
+  const unsure = results.some((r) => tokenIds.includes(r.id) && ((r.status === 'fail' && r.critical === false) || r.inconclusive));
+  // Turning away bad tokens only means something once a good one has been let in.
+  const control = results.some((r) => r.id === 'AUTH-01' && r.status === 'pass');
   const verdicts = {
     connect: open ? 'open' : blocking ? 'no' : 'yes',
-    locked: open ? 'no' : critical ? 'no' : unsure ? 'unclear' : tokenRan ? 'yes' : 'unknown',
+    locked: open ? 'no' : critical ? 'no' : unsure ? 'unclear' : tokenRan ? (control ? 'yes' : 'probably') : 'unknown',
   };
   return { points, grade, critical, blocking, counts, verdicts };
 }

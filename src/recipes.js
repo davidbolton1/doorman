@@ -1,7 +1,7 @@
 // Copy-paste fixes. The same code runs in integration/ against the real SDKs in CI, so if an SDK
 // changes under us the build breaks before a reader does.
 const VERIFY = ['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', 'TOK-06', 'LAB-01', 'LAB-02', 'LAB-03', 'LAB-04', 'LAB-05', 'LAB-06', 'LAB-07', 'AUTH-03'];
-const CHALLENGE = ['RS-01', 'RS-02', 'RS-03', 'RS-04', 'TOK-05', 'AUTH-02'];
+const CHALLENGE = ['RS-01', 'RS-02', 'RS-03', 'RS-04', 'TOK-05', 'LAB-08', 'AUTH-02'];
 const METADATA = ['PRM-01', 'PRM-02', 'PRM-03', 'PRM-04', 'PRM-05', 'PRM-06'];
 
 export const RECIPES = {
@@ -86,8 +86,9 @@ verifier = JWTVerifier(
     issuer="https://your-issuer.example.com",
     audience="https://mcp.example.com/mcp",  # optional in FastMCP, so easy to forget
     algorithm="RS256",
-    required_scopes=["tools:read"],
-)`,
+)
+# Leave required_scopes off here and set the scopes on RemoteAuthProvider.
+# On the verifier a missing scope counts as a bad token, so users get logged out with a 401.`,
     },
   },
   challenge: {
@@ -120,6 +121,9 @@ auth = RemoteAuthProvider(
     token_verifier=verifier,
     authorization_servers=["https://your-issuer.example.com"],
     base_url="https://mcp.example.com",
+    required_scopes=["tools:read"],   # what every request needs
+    scopes_supported=["tools:read"],  # published in your metadata
+    challenge_scopes=["tools:read"],  # sent with the 401 and 403
 )
 mcp = FastMCP("my-server", auth=auth)`,
     },

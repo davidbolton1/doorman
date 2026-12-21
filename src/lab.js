@@ -1,9 +1,12 @@
 // Lab mode: start a throwaway issuer, start your server pointed at it, scan, clean up.
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 import { startIssuer } from './issuer.js';
 import { scan } from './scan.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export const freePort = () => new Promise((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
 
 async function answers(url, timeoutMs = 2000) {
   try {
@@ -70,17 +73,17 @@ function startServer(command, env, onLog) {
 
 /**
  * @param {string} target  MCP endpoint of the server under test
- * @param {object} opts    command (string or argv), audience, scope, env, issuerPort, issuerHost, issuerUrl,
+ * @param {object} opts    command (string or argv), audience, scope, alg, env, issuerPort, issuerHost, issuerUrl,
  *                         waitMs, onReady({ env, issuer }), onServerLog, plus anything scan() takes
  */
 export async function lab(target, opts = {}) {
-  const { command, audience, scope, env = {}, issuerPort = 0, issuerHost, issuerUrl, waitMs = 30000, onReady, onServerLog, ...scanOpts } = opts;
+  const { command, audience, scope, env = {}, alg, issuerPort = 0, issuerHost, issuerUrl, waitMs = 30000, onReady, onServerLog, ...scanOpts } = opts;
   if (issuerUrl && !issuerPort) throw new Error('--issuer-url needs --issuer-port too so the URL your server uses points at the port Doorman listens on.');
   let url;
   try { url = new URL(target); } catch { throw new Error(`Not a valid URL: ${target}`); }
   if (command && await answers(url.href)) throw new Error(`Something is already answering at ${target}. Stop it first so Doorman tests the server it starts.`);
 
-  const issuer = await startIssuer({ port: issuerPort, host: issuerHost, publicUrl: issuerUrl });
+  const issuer = await startIssuer({ port: issuerPort, host: issuerHost, publicUrl: issuerUrl, alg });
   let server = null;
   const bail = () => { server?.killNow(); process.exit(130); };
   process.once('SIGINT', bail);

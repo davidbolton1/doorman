@@ -1,7 +1,7 @@
 // Thin fetch wrapper: timeouts, capped body reads (so streaming responses can't hang a probe),
 // optional redirect following and a transcript of every exchange so each finding has evidence.
 
-export const USER_AGENT = 'doorman-mcp-auth-check/1.0 (+https://github.com/davidbolton1/doorman)';
+export const USER_AGENT = 'doorman-mcp-auth-check/1.1 (+https://github.com/davidbolton1/doorman)';
 
 export class Transcript {
   constructor() { this.entries = []; }
