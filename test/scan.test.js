@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { startMock, PROFILES } from '../mocks/servers.js';
 import { scan, asCandidates } from '../src/scan.js';
 import { Transcript, request } from '../src/http.js';
@@ -180,8 +182,9 @@ test('CLI writes reports, takes headers and sets exit codes', async () => {
   const good = await startMock();
   const bad = await startMock(PROFILES['accepts-alg-none']);
   const gw = await startMock(PROFILES['needs-gateway-key']);
-  const json = '/tmp/doorman-cli-test.json';
-  const md = '/tmp/doorman-cli-test.md';
+  const dir = mkdtempSync(join(tmpdir(), 'doorman-cli-'));
+  const json = join(dir, 'report.json');
+  const md = join(dir, 'summary.md');
   try {
     const ok = await run('node', ['bin/doorman.js', good.url, '--json', json, '--markdown', md, '--no-color']);
     assert.match(ok.stdout, /Grade A/);
@@ -196,7 +199,7 @@ test('CLI writes reports, takes headers and sets exit codes', async () => {
     await assert.rejects(run('node', ['bin/doorman.js']), (e) => e.code === 2);
   } finally {
     await good.close(); await bad.close(); await gw.close();
-    rmSync(json, { force: true }); rmSync(md, { force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
