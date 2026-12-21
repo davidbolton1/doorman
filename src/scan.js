@@ -6,7 +6,7 @@ import {
   ALGS, decodeJwt, forgeNoneToken, forgeEmbeddedJwkToken, forgeAlgConfusionTokens, garbageToken, malformedToken,
 } from './jwt.js';
 
-export const TOOL_VERSION = '1.1.0';
+export const TOOL_VERSION = '1.1.1';
 const LEGACY_VERSION = '2025-11-25';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TOKEN_IDS = ['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', 'TOK-05', 'TOK-06', 'AUTH-01', 'AUTH-02', 'AUTH-03', 'AUTH-04'];
@@ -148,7 +148,7 @@ export async function scan(target, opts = {}) {
     if (!preAuth) break;
   }
   // Some servers let anyone list tools and only ask for a token when a tool gets called.
-  if (probe.status >= 200 && probe.status < 300) {
+  if (!passive && probe.status >= 200 && probe.status < 300) {
     const shape = callShape(probe.shape.name);
     const r = await req(target, { method: 'POST', headers: shape.headers, body: shape.body, label: 'Unauthenticated tools/call' });
     if (r.ok && r.status === 401) { probe = { ...r, shape, listIdx: probe.idx }; ctx.publicList = true; }
@@ -165,7 +165,7 @@ export async function scan(target, opts = {}) {
     set('RS-01', 'fail', `Got ${probe.status} redirect to ${probe.headers.get('location') || '(no Location)'} instead of 401. MCP clients don't follow a browser login redirect.`, probe.idx);
   } else if (probe.status >= 200 && probe.status < 300) {
     ctx.open = true;
-    set('RS-01', 'fail', `Server answered ${probe.status} to a request with no token. Either it has no authorization at all or auth isn't enforced on this endpoint. Authorization is optional in MCP so ignore this if the server is meant to be public. If only some of your tools need a token Doorman can't tell from out here.`, probe.idx);
+    set('RS-01', 'fail', `Server answered ${probe.status} to a request with no token. Either it has no authorization at all or auth isn't enforced on this endpoint. Authorization is optional in MCP so ignore this if the server is meant to be public. ${passive ? "Passive mode doesn't try a tool call, so this server may still protect those." : "If only some of your tools need a token Doorman can't tell from out here."}`, probe.idx);
   } else if (probe.status === 403) {
     set('RS-01', 'fail', `Got 403 instead of 401. A missing token is an authentication problem (401), not a permissions problem (403), and clients only start the OAuth flow on 401.${Object.keys(extraHeaders).length ? '' : ' If an API gateway or WAF sits in front of the server, pass whatever header it needs with -H and scan again.'}`, probe.idx);
   } else if (probe.status === 404 || probe.status === 405) {
@@ -188,7 +188,8 @@ export async function scan(target, opts = {}) {
   if (challenge?.params.scope) set('RS-04', 'pass', `Challenge asks for scope "${challenge.params.scope}".`, probe.idx);
   else set('RS-04', 'fail', 'No scope parameter. Clients fall back to scopes_supported, or request no scope at all.', probe.idx);
 
-  if (probe.status === 401) await checkEveryRequest();
+  if (passive) skip(['RS-06'], 'Skipped in passive mode.');
+  else if (probe.status === 401) await checkEveryRequest();
   else skip(['RS-06'], `Skipped because the no-token request got ${probe.status} instead of 401.`);
 
   // ---- Protected Resource Metadata discovery -----------------------------
@@ -618,7 +619,7 @@ export async function scan(target, opts = {}) {
     if ((r.status >= 200 && r.status < 300) || (r.status === ctx.acceptedStatus && !p)) {
       return set('LAB-08', 'info', `${what} got ${r.status} even though the server publishes "${wanted}". That's fine if you check scopes inside each tool and worth a look if you don't.`, r.idx);
     }
-    if (r.status === 401) return set('LAB-08', 'fail', `${what} got 401. The token is good, it just can't do this, so clients will throw it away and log the user in again instead of asking for more access.`, r.idx);
+    if (r.status === 401) return set('LAB-08', 'fail', `${what} got 401. The token is good, it just can't do this, so a client has no way to know it should ask for more access and will likely send the user back through login.`, r.idx);
     if (r.status !== 403) return set('LAB-08', 'warn', `${what} got ${r.status} instead of 403.`, r.idx);
     const missing = [];
     if (p?.error !== 'insufficient_scope') missing.push('error="insufficient_scope"');

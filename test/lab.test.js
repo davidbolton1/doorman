@@ -245,7 +245,7 @@ test('scope check: what each answer means', async () => {
   assert.equal((await get('none')).status, 'info');
   assert.match((await get('checks-scope')).detail, /403 asking for "tools:read"/);
   assert.match((await get('vague-403')).detail, /insufficient_scope/);
-  assert.match((await get('scope-gets-401')).detail, /log the user in again/);
+  assert.match((await get('scope-gets-401')).detail, /back through login/);
 });
 
 test('CLI demo runs with nothing installed and catches the audience bug', async () => {

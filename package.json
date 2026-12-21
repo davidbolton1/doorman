@@ -1,6 +1,6 @@
 {
   "name": "mcp-doorcheck",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Checks whether your MCP server actually checks IDs at the door. Tests MCP authorization with forged, expired and misdirected tokens against spec 2026-07-28.",
   "type": "module",
   "bin": {

@@ -88,7 +88,7 @@ verifier = JWTVerifier(
     algorithm="RS256",
 )
 # Leave required_scopes off here and set the scopes on RemoteAuthProvider.
-# On the verifier a missing scope counts as a bad token, so users get logged out with a 401.`,
+# On the verifier a missing scope counts as a bad token, so users get a 401 and a login screen.`,
     },
   },
   challenge: {

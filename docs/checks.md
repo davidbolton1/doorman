@@ -27,7 +27,7 @@ A server can be a yes on the first question and a hard no on the second and that
 | RS-05 | MUST | The endpoint is HTTPS (localhost gets a pass with a note) |
 | RS-06 | MUST | Every kind of request needs a token. Doorman calls a made-up tool and tries to open a GET stream, both with no token |
 
-RS-06 catches auth that only guards one door. It's an easy mistake when the check is attached to `POST /mcp` or to one message type and the older GET stream or tool calls never go through it. The made-up tool can't exist so nothing runs even if your server lets it in.
+RS-06 catches auth that only guards one door. Passive mode skips it. It's an easy mistake when the check is attached to `POST /mcp` or to one message type and the older GET stream or tool calls never go through it. The made-up tool can't exist so nothing runs even if your server lets it in.
 
 Some servers let anyone list tools and only ask for a token when a tool gets called. Doorman notices that and runs the rest of the scan against `tools/call`.
 
@@ -87,7 +87,7 @@ These need a token signed by a key your server trusts, so they only run in lab m
 | LAB-05 | MUST | Claims a trusted `kid` but a different key signed it |
 | LAB-06 | MUST | Points at its own keys with `jku`. Doorman hosts those keys so it also knows if your server went and fetched them, which is a warning even when the token gets rejected |
 | LAB-07 | MUST | Has no `aud` at all, for servers that only check the audience when there is one |
-| LAB-08 | SHOULD | Has no scopes. The right answer is a 403 that names the scope to ask for. A 401 makes clients throw away a good token and log the user in again |
+| LAB-08 | SHOULD | Has no scopes. The right answer is a 403 that names the scope to ask for. A 401 tells the client its token is bad, so the user will likely end up back at the login screen for no reason |
 
 If your server publishes scopes but still answers LAB-08 with a 200 you get a note instead of a failure, since checking scopes inside each tool is a perfectly good design.
 

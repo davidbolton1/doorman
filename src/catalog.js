@@ -15,7 +15,7 @@ export const CHECKS = {
     title: 'Unauthenticated request is rejected with 401',
     problem: "A request with no token doesn't get a 401",
     ref: { label: 'MCP Authorization, Error Handling', url: `${MCP}#error-handling` },
-    fix: 'Return HTTP 401 for requests with no Authorization header. Do not redirect to a login page and do not serve the request.',
+    fix: "Return HTTP 401 for requests with no Authorization header. Don't redirect to a login page and don't serve the request.",
   },
   'RS-02': {
     group: 'discovery', level: 'MUST',
@@ -174,7 +174,7 @@ export const CHECKS = {
     title: 'HS256 token keyed with the public key is rejected (algorithm confusion)',
     problem: "Accepts a token signed with your public key",
     ref: { label: 'MCP Security Considerations, Access Token Privilege Restriction', url: `${MCP_SEC}#access-token-privilege-restriction` },
-    fix: 'Pin the algorithm per key. A verifier that lets the token header pick HS256 will use your public RSA key as an HMAC secret and anyone can sign with that.',
+    fix: 'Pin the algorithm per key. A verifier that lets the token header pick HS256 will use your public key as an HMAC secret and anyone can sign with that.',
   },
   'TOK-05': {
     group: 'tokens', level: 'SHOULD',
@@ -209,7 +209,7 @@ export const CHECKS = {
     title: 'Token from a different issuer is rejected',
     problem: "Accepts a token from a different issuer",
     ref: { label: 'RFC 9068 Section 4 (iss MUST exactly match)', url: 'https://datatracker.ietf.org/doc/html/rfc9068#section-4' },
-    fix: 'Compare iss to your issuer exactly. Some identity providers sign for many tenants with shared keys so a good signature alone does not prove the token came from yours.',
+    fix: "Compare iss to your issuer exactly. Some identity providers sign for many tenants with shared keys so a good signature alone doesn't prove the token came from yours.",
   },
   'LAB-04': {
     critical: true, group: 'lab', level: 'MUST',

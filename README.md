@@ -14,7 +14,11 @@ npx github:davidbolton1/doorman demo
 
 ![Doorman's HTML report for a server that forgot to check the audience. Clients can connect: yes. Is the door locked: no. Grade F.](docs/report.png)
 
-It also checks the boring half that breaks interoperability: Protected Resource Metadata, authorization server discovery, PKCE advertising and client registration. Those are usually why a server works in one client and fails in another. Every check is pinned to the [MCP 2026-07-28 authorization spec](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) or the RFC it points to and [they're all listed here](docs/checks.md).
+That server checks the signature, the expiry and the issuer. It just never asks who the token was for, so a token for any other API at the same company opens it too.
+
+If you're on Python this is worth five minutes today. The official MCP SDK (v2) prints a warning at startup and then leaves its own audience check off. Unless you set `validate_token_resource=True` or check `aud` in your own verifier, nobody's looking. It says 3.0 will turn it on by default. FastMCP's `JWTVerifier` treats `audience` as optional and doesn't make a fuss if you forget it.
+
+Doorman also checks the boring half: Protected Resource Metadata, authorization server discovery, PKCE advertising and client registration. That's the stuff that makes a server work in one client and fall over in the next. Every check is pinned to the [MCP 2026-07-28 authorization spec](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) or the RFC behind it and [they're all listed here](docs/checks.md).
 
 No dependencies and it runs on Node 20 or newer.
 
@@ -84,7 +88,7 @@ jobs:
             API_AUDIENCE={audience}
 ```
 
-There are no secrets to set up so it also works on pull requests from forks. The build fails when a MUST check fails, the summary lands on the run page and each problem shows up as an annotation. If you have a known issue you can't fix today put its ID in `ignore` and it stays in the report without breaking the build.
+There are no secrets to set up so it also works on pull requests from forks. That long string pins the action to exact code, which is a good habit for anything that runs in your pipeline. The build fails when a MUST check fails, the summary lands on the run page and each problem shows up as an annotation. If you have a known issue you can't fix today put its ID in `ignore` and it stays in the report without breaking the build.
 
 Want a badge? Point GitHub's own one at that workflow file:
 
@@ -92,20 +96,18 @@ Want a badge? Point GitHub's own one at that workflow file:
 [![mcp auth](https://github.com/YOU/YOUR-REPO/actions/workflows/mcp-auth.yml/badge.svg)](https://github.com/YOU/YOUR-REPO/actions/workflows/mcp-auth.yml)
 ```
 
-Not on GitHub? The CLI does the same job. It exits 0 when it's clean, 1 when a check failed and 2 when the scan couldn't run or didn't prove anything.
+Not on GitHub? No hard feelings, the CLI does the same job. It exits 0 when it's clean, 1 when a check failed and 2 when the scan couldn't run or didn't prove anything.
 
 ## Get the fix
 
-`doorman explain TOK-02` prints what a check means and working code for the TypeScript SDK, the Python SDK and FastMCP. The HTML report has the same code under each problem and it handles the claim names Auth0 and Okta use (`azp` and `scp`). Those snippets aren't decoration either: CI builds real servers out of them every week, scans them and then deletes the audience check to make sure Doorman still notices.
+`doorman explain TOK-02` prints what a check means and working code for the TypeScript SDK, the Python SDK and FastMCP. The HTML report has the same code under most token and metadata problems and it handles the claim names Auth0 and Okta use (`azp` and `scp`). Those snippets aren't decoration either: CI builds real servers out of them every week, scans them and then deletes the audience check to make sure Doorman still notices.
 
-The audience check is worth a look even if you skip everything else. The Python SDK (v2) prints a warning at startup and then leaves its own audience check off unless you set `validate_token_resource=True`, and FastMCP's `JWTVerifier` treats `audience` as optional. Forget it and a token for any other API from the same issuer works on your server too.
-
-FastMCP has a second one that's easy to trip on. Put `required_scopes` on the verifier and a token that's only missing a scope counts as a bad token, so users get logged out with a 401 instead of asked for more access. The snippet puts the scopes on the auth provider instead.
+FastMCP has another one that's easy to trip on. Put `required_scopes` on the verifier and a token that's only missing a scope counts as a bad token, so the client gets a 401 and never finds out it should ask for more access. The snippet puts the scopes on the auth provider instead.
 
 ## Scan a server that's already running
 
 ```bash
-# Discovery and metadata only, nothing forged gets sent
+# Discovery and metadata only, no tokens and no tool calls
 npx github:davidbolton1/doorman https://your-server/mcp --passive
 
 # Full scan with an HTML scorecard
@@ -125,7 +127,7 @@ This is also how you check your real authorization server since lab mode swaps i
 
 Add `--html report.html` to get the scorecard in the screenshot. It opens with one plain sentence on where you stand and a numbered "Fix these first" list with security holes at the top and spec nitpicks at the bottom.
 
-Every finding carries the HTTP exchange behind it and a **Copy as curl** button. When you scan a running server the forged tokens are included in full, which means you can paste the command and watch your server accept a token with no signature. Real tokens show up as `$DOORMAN_TOKEN` so the report is fine to attach to a ticket.
+Findings come with the HTTP exchange behind them and a **Copy as curl** button. When you scan a running server the forged tokens are included in full, which means you can paste the command and watch your server accept a token with no signature. Real tokens show up as `$DOORMAN_TOKEN` in those commands and never appear in full. The report does keep the start of each response, which can include your tool list, so give it a quick look before it goes in a public ticket.
 
 `--json` and `--markdown` write the same results for scripts and pull requests.
 
@@ -151,7 +153,7 @@ Doorman is black box so it only knows what the server and authorization server s
 
 ## Be nice
 
-Only scan servers you own or have permission to test. Active mode sends up to eight deliberately invalid tokens one at a time with a short pause between them (a couple more if a response needs a second look). That's less traffic than one user fumbling a login but it's still someone else's door. It also calls a tool that doesn't exist and tries to open an event stream, both with no token. Use `--passive` on anything that isn't yours. Lab mode only talks to the server it started.
+Only scan servers you own or have permission to test. Active mode sends up to eight deliberately invalid tokens one at a time with a short pause between them (a couple more if a response needs a second look). It also calls a tool that doesn't exist and tries to open an event stream, both with no token. The whole scan is usually under 25 requests but it's still someone else's door. `--passive` cuts it down to reading public metadata plus one request with no token. Lab mode only talks to your server and its own login server.
 
 ## Contributing
 

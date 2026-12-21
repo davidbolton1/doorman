@@ -1,6 +1,6 @@
 # Contributing
 
-The best thing you can send is a server Doorman gets wrong. A false alarm on a server that's fine costs more trust than a missed bug so those go to the front of the line.
+The best thing you can send is a server Doorman gets wrong. False alarms go to the front of the line because nobody runs a scanner twice after it cries wolf. If it went the other way and called a broken server safe, that's a security problem so use [SECURITY.md](SECURITY.md).
 
 ## Setup
 

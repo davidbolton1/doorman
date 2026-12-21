@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- `--passive` is actually passive now. It was still trying a tool call and an event stream, which isn't what the docs promised.
+- The docs no longer say a report is safe to share without looking. Tokens are hidden but it can show your tool list.
+- The README example pins the action to exact code.
+
 ## 1.1.0
 
 Doorman was too sure of itself in a few places so this one is mostly about earning the word "locked".

@@ -247,3 +247,18 @@ test('no valid token means "probably", never "yes"', async () => {
     assert.equal(expired.score.verdicts.locked, 'probably', 'a refused --token proves nothing either');
   } finally { await m.close(); }
 });
+
+test('passive mode sends no tokens, no tool calls and no event stream request', async () => {
+  for (const cfg of [{}, { open: true }]) {
+    const m = await startMock(cfg);
+    try {
+      const r = await scan(m.url, { passive: true, delayMs: 0 });
+      for (const e of r.transcript) {
+        assert.ok(!e.request.headers.authorization, e.label);
+        assert.ok(!/tools\/call/.test(e.request.body || ''), e.label);
+        assert.notEqual(e.request.headers.accept, 'text/event-stream', e.label);
+      }
+      assert.equal(statusOf(r, 'RS-06'), 'skip');
+    } finally { await m.close(); }
+  }
+});
