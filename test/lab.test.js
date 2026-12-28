@@ -41,6 +41,8 @@ const EXPECT = {
   'checks-scope': ['A', []],
   'scope-gets-401': ['A', ['LAB-08:fail']],
   'vague-403': ['A', ['LAB-08:fail']],
+  // Asks for mcp:use in the 401 but only lists tools:read in its metadata. The spec says the 401 wins.
+  'scope-only-in-challenge': ['A', ['LAB-08:fail']],
 };
 for (const [flaw, [grade, want]] of Object.entries(EXPECT)) {
   test(`lab flaw: ${flaw}`, async () => {
@@ -265,6 +267,10 @@ test('CLI demo runs with nothing installed and catches the audience bug', async 
   const r = await run('bin/doorman.js', ['demo']);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /AUTH-03[\s\S]*Door locked: NO/);
+  // Most people get here through npx so there's no doorman command to copy. Every command we suggest has to work anyway.
+  assert.doesNotMatch(r.stdout, /doorman (lab|explain|demo|--help)/);
+  assert.match(r.stdout, /npx mcp-doorcheck lab/);
+  assert.match(r.stdout, /npx mcp-doorcheck explain LAB-07/);
 });
 
 test('the version is the same everywhere', async () => {

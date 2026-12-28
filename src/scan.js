@@ -240,11 +240,12 @@ export async function scan(target, opts = {}) {
     return finish();
   }
   if (lab) {
-    // Aim at what the server publishes about itself, unless the caller knows better.
+    // Aim at what the server says about itself, unless the caller knows better. For scopes the spec has clients
+    // use the ones in the 401 challenge first and only fall back to scopes_supported when it names none.
     const published = Array.isArray(ctx.prm?.scopes_supported) ? ctx.prm.scopes_supported.filter((x) => x !== 'offline_access').join(' ') : '';
     ctx.labAim = {
       audience: lab.audience || (typeof ctx.prm?.resource === 'string' ? ctx.prm.resource : target),
-      scope: lab.scope || published || challenge?.params.scope || '',
+      scope: lab.scope || challenge?.params.scope || published,
     };
     token = lab.mint.valid(ctx.labAim);
     foreignToken = lab.mint.foreign(ctx.labAim);
@@ -611,13 +612,13 @@ export async function scan(target, opts = {}) {
 
   async function checkMissingScope() {
     const wanted = ctx.labAim.scope;
-    if (!wanted) return set('LAB-08', 'skip', "Your server doesn't publish any scopes so there's nothing to leave out.");
+    if (!wanted) return set('LAB-08', 'skip', "Your server doesn't ask for any scopes so there's nothing to leave out.");
     const r = await probeWith(`Bearer ${lab.mint.noScope(ctx.labAim)}`, 'Valid token with no scopes');
     const what = 'A valid token with no scopes';
     if (!r.ok) return set('LAB-08', 'warn', `${what} got no answer (${r.error}).`, r.idx);
     const p = bearerChallenge(r.headers.get('www-authenticate'))?.params;
     if ((r.status >= 200 && r.status < 300) || (r.status === ctx.acceptedStatus && !p)) {
-      return set('LAB-08', 'info', `${what} got ${r.status} even though the server publishes "${wanted}". That's fine if you check scopes inside each tool and worth a look if you don't.`, r.idx);
+      return set('LAB-08', 'info', `${what} got ${r.status} even though the server asks for "${wanted}". That's fine if you check scopes inside each tool and worth a look if you don't.`, r.idx);
     }
     if (r.status === 401) return set('LAB-08', 'fail', `${what} got 401. The token is good, it just can't do this, so a client has no way to know it should ask for more access and will likely send the user back through login.`, r.idx);
     if (r.status !== 403) return set('LAB-08', 'warn', `${what} got ${r.status} instead of 403.`, r.idx);

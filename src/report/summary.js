@@ -53,7 +53,7 @@ export function headline(report) {
   // Without a good token to compare with, a server that rejects everyone looks exactly the same.
   if (verdicts.locked === 'probably') {
     const left = fixes.length ? ` ${more(fixes.length, 'smaller thing')} left to tidy up.` : '';
-    return `Clients can connect and ${lockedNote}, but no valid token got in either so a server that rejects everyone would look the same. Use doorman lab or a working --token to be sure.${left}`;
+    return `Clients can connect and ${lockedNote}, but no valid token got in either so a server that rejects everyone would look the same. Use lab mode or a working --token to be sure.${left}`;
   }
   if (fails.length) return `Clients can connect and ${lockedNote}. ${more(fails.length, 'smaller issue')}${warns ? ` and ${more(warns, 'warning')}` : ''} left to tidy up.`;
   if (warns) return `Clients can connect and ${lockedNote}. Just ${more(warns, 'warning')} to look at.`;

@@ -84,7 +84,7 @@ export function renderTerminal(report, { color = true, verbose = false, width = 
     });
     if (fixes.length > 5) out.push(dim(`     and ${fixes.length - 5} more`));
     const coded = fixes.find((f) => recipeFor(f.id));
-    if (coded) out.push('', `${dim('Code to fix it:')} doorman explain ${coded.id}`);
+    if (coded) out.push('', `${dim('Code to fix it:')} npx mcp-doorcheck explain ${coded.id}`);
   }
 
   out.push('');

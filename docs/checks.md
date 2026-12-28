@@ -89,7 +89,7 @@ These need a token signed by a key your server trusts, so they only run in lab m
 | LAB-07 | MUST | Has no `aud` at all, for servers that only check the audience when there is one |
 | LAB-08 | SHOULD | Has no scopes. The right answer is a 403 that names the scope to ask for. A 401 tells the client its token is bad, so the user will likely end up back at the login screen for no reason |
 
-If your server publishes scopes but still answers LAB-08 with a 200 you get a note instead of a failure, since checking scopes inside each tool is a perfectly good design.
+If your server asks for scopes but still answers LAB-08 with a 200 you get a note instead of a failure, since checking scopes inside each tool is a perfectly good design.
 
 ## Checks with a valid token
 

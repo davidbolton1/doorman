@@ -100,7 +100,7 @@ Not on GitHub? No hard feelings, the CLI does the same job. It exits 0 when it's
 
 ## Get the fix
 
-`doorman explain TOK-02` prints what a check means and working code for the TypeScript SDK, the Python SDK and FastMCP. The HTML report has the same code under most token and metadata problems and it handles the claim names Auth0 and Okta use (`azp` and `scp`). Those snippets aren't decoration either: CI builds real servers out of them every week, scans them and then deletes the audience check to make sure Doorman still notices.
+`npx mcp-doorcheck explain TOK-02` prints what a check means and working code for the TypeScript SDK, the Python SDK and FastMCP. The HTML report has the same code under most token and metadata problems and it handles the claim names Auth0 and Okta use (`azp` and `scp`). Those snippets aren't decoration either: CI builds real servers out of them every week, scans them and then deletes the audience check to make sure Doorman still notices.
 
 FastMCP has another one that's easy to trip on. Put `required_scopes` on the verifier and a token that's only missing a scope counts as a bad token, so the client gets a 401 and never finds out it should ask for more access. The snippet puts the scopes on the auth provider instead.
 

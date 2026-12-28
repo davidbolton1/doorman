@@ -41,6 +41,7 @@ async function check(token) {
     if (['checks-scope', 'vague-403'].includes(FLAW) && !hasScope) return 403;
     if (FLAW === 'scope-gets-401' && !hasScope) return 401;
     if (['needs-scope', 'asks-for-scope'].includes(FLAW) && !(claims.scope || '').split(' ').includes('admin')) return 403;
+    if (FLAW === 'scope-only-in-challenge' && !(claims.scope || '').split(' ').includes('mcp:use')) return 403;
     if (FLAW === 'errors') return 500;
     return 200;
   } catch { return 401; }
@@ -65,5 +66,5 @@ http.createServer(async (req, res) => {
   if (FLAW === 'hangs-up' && token && status !== 200) return req.socket.destroy();
   if (status === 200) return json(200, { jsonrpc: '2.0', id: 1, result: { tools: [] } });
   const error = status === 403 ? 'insufficient_scope' : 'invalid_token';
-  return json(status, { error }, status === 500 || (status === 403 && FLAW === 'vague-403') ? {} : { 'www-authenticate': `Bearer resource_metadata="${prmUrl}", scope="${token && FLAW === 'asks-for-scope' ? 'admin' : 'tools:read'}"${token ? `, error="${error}"` : ''}` });
+  return json(status, { error }, status === 500 || (status === 403 && ['vague-403', 'scope-only-in-challenge'].includes(FLAW)) ? {} : { 'www-authenticate': `Bearer resource_metadata="${prmUrl}", scope="${FLAW === 'scope-only-in-challenge' ? 'mcp:use' : token && FLAW === 'asks-for-scope' ? 'admin' : 'tools:read'}"${token ? `, error="${error}"` : ''}` });
 }).listen(Number(PORT), '127.0.0.1');

@@ -20,10 +20,11 @@ Usage
   doorman <mcp-url>                    Scan a server that's already running.
   doorman explain <check-id>           What a check means, with code to fix it.
   doorman demo                         See it catch a real bug in a built-in server.
+  Not installed? Type npx mcp-doorcheck wherever it says doorman.
 
 Lab options
   --audience <aud>       The aud your server expects. Default: the resource it publishes.
-  --scope <scopes>       Scopes to put in test tokens. Default: whatever your server publishes.
+  --scope <scopes>       Scopes to put in test tokens. Default: whatever your server asks for.
   --alg <alg>            Signing algorithm for test tokens: RS256 (default), ES256 or EdDSA.
   --env NAME=value       Set a variable for your server. {issuer}, {jwks}, {introspection},
                          {audience} and {url} get filled in. Repeatable.
@@ -102,7 +103,7 @@ try {
     },
   });
 } catch (e) {
-  die(`${e.message}\nRun doorman --help to see every option.`);
+  die(`${e.message}\nRun npx mcp-doorcheck --help to see every option.`);
 }
 
 const { values, positionals } = args;
@@ -135,14 +136,14 @@ if (positionals[0] === 'demo') {
     });
     console.log(renderTerminal(report, { color, verbose: values.verbose, width: process.stdout.columns || 100, htmlPath: values.html }));
     if (values.html) { writeFileSync(values.html, renderHtml(report)); console.log(`HTML scorecard: ${values.html}`); }
-    console.log('Now try yours: doorman lab http://127.0.0.1:3000/mcp -- npm start\n');
+    console.log('Now try yours: npx mcp-doorcheck lab http://127.0.0.1:3000/mcp -- npm start\n');
     process.exit(0);
   } catch (e) { die(e.message); }
 }
 
 const isLab = positionals[0] === 'lab';
 const target = positionals[isLab ? 1 : 0];
-if (!target || positionals.length > (isLab ? 2 : 1)) die(isLab ? 'Usage: doorman lab <mcp-url> -- <command to start your server>' : 'Give me one MCP URL. Run doorman --help for examples.');
+if (!target || positionals.length > (isLab ? 2 : 1)) die(isLab ? 'Usage: npx mcp-doorcheck lab <mcp-url> -- <command to start your server>' : 'Give me one MCP URL. Run npx mcp-doorcheck --help for examples.');
 if (command && !isLab) die('"-- <command>" only works with doorman lab.');
 if (command && !command.length) die('There is nothing after "--". Put the command that starts your server there.');
 if (isLab && (values.token || values['foreign-token'] || values.passive)) die("Lab mode makes its own tokens, so --token, --foreign-token and --passive don't apply.");
