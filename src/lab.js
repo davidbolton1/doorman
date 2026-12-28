@@ -6,7 +6,14 @@ import { scan } from './scan.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export const freePort = () => new Promise((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
+// Stays below the range every OS hands out on its own, so nothing else gets the port before we use it.
+export async function freePort() {
+  for (;;) {
+    const port = 20000 + Math.floor(Math.random() * 10000);
+    const free = await new Promise((r) => { const s = createServer().once('error', () => r(false)).listen(port, '127.0.0.1', () => s.close(() => r(true))); });
+    if (free) return port;
+  }
+}
 
 async function answers(url, timeoutMs = 2000) {
   try {
@@ -81,9 +88,17 @@ export async function lab(target, opts = {}) {
   if (issuerUrl && !issuerPort) throw new Error('--issuer-url needs --issuer-port too so the URL your server uses points at the port Doorman listens on.');
   let url;
   try { url = new URL(target); } catch { throw new Error(`Not a valid URL: ${target}`); }
-  if (command && await answers(url.href)) throw new Error(`Something is already answering at ${target}. Stop it first so Doorman tests the server it starts.`);
+  const mustBeFree = async () => {
+    if (command && await answers(url.href)) throw new Error(`Something is already answering at ${target}. Stop it first so Doorman tests the server it starts.`);
+  };
+  await mustBeFree();
 
-  const issuer = await startIssuer({ port: issuerPort, host: issuerHost, publicUrl: issuerUrl, alg });
+  const targetPort = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
+  if (issuerPort === targetPort) throw new Error(`--issuer-port is the same port as your server (${targetPort}). Pick another one.`);
+  const newIssuer = () => startIssuer({ port: issuerPort, host: issuerHost, publicUrl: issuerUrl, alg });
+  let issuer = await newIssuer();
+  // The OS picks this port and nothing stops it from picking yours. The first one stays open until the second has its own.
+  if (issuer.port === targetPort) { const other = await newIssuer(); await issuer.close(); issuer = other; }
   let server = null;
   const bail = () => { server?.killNow(); process.exit(130); };
   process.once('SIGINT', bail);
@@ -91,6 +106,7 @@ export async function lab(target, opts = {}) {
   try {
     const vars = labEnv(issuer, target, audience || target, env);
     onReady?.({ env: vars, issuer: issuer.issuer });
+    await mustBeFree(); // again, since starting the login server gave something else time to move in
     if (command) server = startServer(command, vars, onServerLog);
 
     const deadline = Date.now() + waitMs;
@@ -100,7 +116,18 @@ export async function lab(target, opts = {}) {
       if (Date.now() > deadline) throw new Error(`Nothing answered at ${target} within ${Math.round(waitMs / 1000)}s.${tail()}`);
       await sleep(200);
     }
-    return await scan(target, { delayMs: 0, ...scanOpts, lab: { ...issuer, audience, scope } });
+    // Something answers, but is it the server we started? If ours died because the port was taken we'd be grading a stranger.
+    const checkItsOurs = async () => {
+      const died = server?.state.exited;
+      if (!died || died === 'exit code 0') return; // launchers like docker compose up -d exit 0 and leave the server running
+      if (/EADDRINUSE|address (is )?already in use|only one usage of each socket/i.test(server.state.log) || await answers(url.href)) {
+        throw new Error(`Your server stopped (${died}) and something else is answering at ${target}, so there's nothing of yours to test. Free up that port and try again.${tail()}`);
+      }
+    };
+    await checkItsOurs();
+    const report = await scan(target, { delayMs: 0, ...scanOpts, lab: { ...issuer, audience, scope } });
+    await checkItsOurs();
+    return report;
   } finally {
     process.off('SIGINT', bail);
     process.off('SIGTERM', bail);

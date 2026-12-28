@@ -4,6 +4,8 @@
 
 - Lab mode asks for the scopes in your server's 401 first and only falls back to `scopes_supported`, which is the order the spec gives clients. A server that asks for a scope it doesn't list in its metadata could come back with no grade.
 - The commands Doorman tells you to run next work through `npx` now. They used to assume you had it installed.
+- If your server can't start because its port is taken, lab mode says so. It used to grade whatever was already answering there.
+- The lab's login server can't land on your server's port anymore.
 - The README installs from npm.
 
 ## 1.1.1

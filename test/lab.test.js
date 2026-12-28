@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFile } from 'node:child_process';
+import { createServer as createHttpServer } from 'node:http';
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -104,6 +105,33 @@ test('refuses to scan something that was already running on the port', async () 
   const s = (await import('node:http')).createServer((q, r) => r.end('hi'));
   await new Promise((r) => s.listen(0, '127.0.0.1', r));
   try { await assert.rejects(lab(`http://127.0.0.1:${s.address().port}/mcp`, { command }), /already answering/); } finally { s.close(); }
+});
+
+// If the server under test can't get its port, whatever holds that port is not the thing we were asked to grade.
+test('refuses to grade something else that took the port', async () => {
+  const PORT = await freePort();
+  const target = `http://127.0.0.1:${PORT}/mcp`;
+  // Slow on purpose so our server is long gone by the time the squatter's first answer arrives.
+  const squatter = createHttpServer((_, res) => setTimeout(() => res.writeHead(401).end(), 800));
+  const dies = "console.log('starting'); setTimeout(() => { console.error('Error: listen EADDRINUSE: address already in use'); process.exit(1); }, 200)";
+  try {
+    // Moves in while our server is starting
+    await assert.rejects(lab(target, {
+      command: [process.execPath, '-e', dies],
+      onServerLog: (x) => { if (x.includes('starting')) squatter.listen(PORT, '127.0.0.1'); },
+    }), /something else is answering[\s\S]*EADDRINUSE/);
+  } finally { squatter.closeAllConnections(); squatter.close(); }
+
+  // Moves in just before we start it
+  const early = createHttpServer((_, res) => res.writeHead(401).end());
+  try {
+    await assert.rejects(lab(target, { command, onReady: () => early.listen(PORT, '127.0.0.1') }), /already answering/);
+  } finally { early.closeAllConnections(); early.close(); }
+});
+
+test('the login server never takes the port of the server it tests', async () => {
+  const PORT = await freePort();
+  await assert.rejects(lab(`http://127.0.0.1:${PORT}/mcp`, { command, issuerPort: PORT }), /same port/);
 });
 
 test('the server and everything it spawned are gone afterwards', { skip: process.platform === 'win32' }, async () => {

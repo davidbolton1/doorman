@@ -101,7 +101,7 @@ export async function startIssuer({ host = '127.0.0.1', port = 0, publicUrl = nu
   issuer = (publicUrl || `http://127.0.0.1:${server.address().port}`).replace(/\/$/, '');
 
   return {
-    issuer, alg, hits, mint,
+    issuer, alg, hits, mint, port: server.address().port,
     publicJwk: jwkOf(good, KID),
     metadata: metadata(),
     close: () => new Promise((r) => { server.closeAllConnections(); server.close(r); }),

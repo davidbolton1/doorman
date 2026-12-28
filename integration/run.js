@@ -2,11 +2,10 @@
 // The correct version must come back clean. The same server minus its audience check must get caught.
 //   node integration/run.js [--python path/to/python]
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { RECIPES } from '../src/recipes.js';
-import { lab } from '../src/lab.js';
+import { lab, freePort } from '../src/lab.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, '.generated');
@@ -15,7 +14,6 @@ const pyFlag = process.argv.indexOf('--python');
 const python = pyFlag === -1 ? 'python3' : process.argv[pyFlag + 1];
 
 const part = (name, sdk) => RECIPES[name].code[sdk];
-const freePort = () => new Promise((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
 
 const SERVERS = [
   {
