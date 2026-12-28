@@ -81,6 +81,19 @@ test('follows a 403 that names the scope it wants, like a real client', async ()
   assert.equal(r.score.grade, 'A');
 });
 
+// A client asks for a token for the resource the server publishes, which isn't always the URL it called.
+// Aiming at the URL instead would make a correct server refuse the good token and nothing would get tested.
+for (const [FLAW, grade, want] of [['none', 'A', ['PRM-02:warn']], ['ignores-aud', 'F', ['PRM-02:warn', 'LAB-07:fail', 'AUTH-03:fail']]]) {
+  test(`a server that publishes its origin as the resource gets tokens for that: ${FLAW}`, async () => {
+    const PORT = String(await freePort());
+    const origin = `http://127.0.0.1:${PORT}`;
+    const r = await lab(`${origin}/mcp`, { command, env: { PORT, FLAW, DOORMAN_AUDIENCE: origin } });
+    assert.equal(r.setupProblem, null);
+    assert.equal(r.score.grade, grade);
+    assert.deepEqual(flagged(r), want);
+  });
+}
+
 test('server that dies on startup reports why, with its own output', async () => {
   await assert.rejects(labWith('dies'), /stopped before it answered \(exit code 3\)[\s\S]*DATABASE_URL is not set/);
 });
