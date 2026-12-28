@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.2
 
 - Lab mode asks for the scopes in your server's 401 first and only falls back to `scopes_supported`, which is the order the spec gives clients. A server that asks for a scope it doesn't list in its metadata could come back with no grade.
 - The commands Doorman tells you to run next work through `npx` now. They used to assume you had it installed.
