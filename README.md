@@ -9,7 +9,7 @@ Your MCP server can connect to Claude, show a nice login screen and list its too
 See it catch a real bug in about ten seconds:
 
 ```bash
-npx github:davidbolton1/doorman demo
+npx mcp-doorcheck demo
 ```
 
 ![Doorman's HTML report for a server that forgot to check the audience. Clients can connect: yes. Is the door locked: no. Grade F.](docs/report.png)
@@ -27,7 +27,7 @@ No dependencies and it runs on Node 20 or newer.
 You don't need a real token or a real login provider. `doorman lab` starts a throwaway login server, starts your MCP server pointed at it and then hands your server one good token and a pile of bad ones.
 
 ```bash
-npx github:davidbolton1/doorman lab http://127.0.0.1:3000/mcp -- npm start
+npx mcp-doorcheck lab http://127.0.0.1:3000/mcp -- npm start
 ```
 
 Your server has to trust the lab issuer for this to work, so Doorman sets these before it starts your command:
@@ -42,7 +42,7 @@ Your server has to trust the lab issuer for this to work, so Doorman sets these 
 You probably already have your own names for those so map them instead of changing your code:
 
 ```bash
-npx github:davidbolton1/doorman lab http://127.0.0.1:3000/mcp \
+npx mcp-doorcheck lab http://127.0.0.1:3000/mcp \
   --env OAUTH_ISSUER={issuer} --env API_AUDIENCE={audience} -- npm start
 ```
 
@@ -56,7 +56,7 @@ A few things lab mode needs from your server:
 - **It can reach the lab issuer.** That's automatic when your server runs on the same machine. For Docker give the login server a fixed port and an address the container can reach:
 
 ```bash
-npx github:davidbolton1/doorman lab http://127.0.0.1:3000/mcp \
+npx mcp-doorcheck lab http://127.0.0.1:3000/mcp \
   --issuer-host 0.0.0.0 --issuer-port 9999 --issuer-url http://host.docker.internal:9999 \
   -- docker compose up
 ```
@@ -108,17 +108,17 @@ FastMCP has another one that's easy to trip on. Put `required_scopes` on the ver
 
 ```bash
 # Discovery and metadata only, no tokens and no tool calls
-npx github:davidbolton1/doorman https://your-server/mcp --passive
+npx mcp-doorcheck https://your-server/mcp --passive
 
 # Full scan with an HTML scorecard
-npx github:davidbolton1/doorman https://your-server/mcp --html report.html
+npx mcp-doorcheck https://your-server/mcp --html report.html
 
 # Best results: add a real token and one issued for a different API
 DOORMAN_TOKEN=eyJ... DOORMAN_FOREIGN_TOKEN=eyJ... \
-  npx github:davidbolton1/doorman https://your-server/mcp --html report.html
+  npx mcp-doorcheck https://your-server/mcp --html report.html
 
 # Server behind an API gateway or WAF that wants its own header
-npx github:davidbolton1/doorman https://your-server/mcp -H "X-Api-Key: abc123"
+npx mcp-doorcheck https://your-server/mcp -H "X-Api-Key: abc123"
 ```
 
 This is also how you check your real authorization server since lab mode swaps it out. Without a token the best answer you can get is "Door locked: probably" because a server that rejects everyone looks the same from outside. Passing tokens through environment variables keeps them out of your shell history. Doorman scrubs real tokens and custom header values from every report it writes, including anywhere the server echoes them back.
