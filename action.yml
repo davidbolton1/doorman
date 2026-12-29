@@ -1,5 +1,5 @@
 name: Doorman MCP auth check
-description: Starts your MCP server against a throwaway login server, hands it forged, expired and misdirected tokens, and fails the build if any get in. No secrets needed.
+description: Hands your MCP server forged, expired and misdirected tokens and fails the build if any get in. No secrets needed.
 author: David Bolton
 branding:
   icon: shield

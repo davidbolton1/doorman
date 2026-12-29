@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.3
+
+- The action's description fits the Marketplace's 125 character limit now. Nothing else changed in the code.
+- The README lists the upstream fixes that got merged.
+
 ## 1.1.2
 
 - Lab mode asks for the scopes in your server's 401 first and only falls back to `scopes_supported`, which is the order the spec gives clients. A server that asks for a scope it doesn't list in its metadata could come back with no grade.
