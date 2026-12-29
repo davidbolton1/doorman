@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "dependencies": {
+    "hono044": "npm:@hono/mcp@0.4.4",
+    "hono045": "npm:@hono/mcp@0.4.5",
+    "hono": "4.13.28",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "hono-rate-limiter": "0.5.4",
+    "zod": "4.2.1"
+  }
+}

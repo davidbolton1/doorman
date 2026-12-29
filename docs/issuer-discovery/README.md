@@ -53,6 +53,10 @@ If you see `returnedExpectedIssuer: true` with `requests: [1, 'other URL', 2]`, 
 
 The stub always puts the original issuer in the document. You’ll need a separate test to see if your client rejects a different one.
 
+## Try two released clients
+
+[How did Ruby find a document that returned a 404?](ruby-hono/) I ran the Ruby client and the TypeScript metadata helper against two versions of Hono. The example uses these same seven issuers and prints the requests for one of them.
+
 ## Where the cases came from
 
 | Public thread | Cases | What prompted the example |
