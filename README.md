@@ -90,7 +90,7 @@ On other CI systems the CLI exits 0 when the run passes, 1 for a blocking check 
 
 `npx mcp-doorcheck explain TOK-02` prints what a check means and working code for the TypeScript SDK, the Python SDK and FastMCP. The HTML report has the same code under most token and metadata problems and it handles the claim names Auth0 and Okta use (`azp` and `scp`). Those snippets aren't decoration either: CI builds real servers out of them every week, scans them and then deletes the audience check to make sure Doorman still notices.
 
-FastMCP has another one that's easy to trip on. Put `required_scopes` on the verifier and a token that's only missing a scope counts as a bad token, so the client gets a 401 and never finds out it should ask for more access. The snippet puts the scopes on the auth provider instead.
+In FastMCP 4.2.12 it matters where you put `required_scopes`. Put it on `JWTVerifier` and a valid token that's missing a scope gets [a 401](https://github.com/PrefectHQ/fastmcp/issues/8072). In the [Python example](recipes/fastmcp-python/server.py) I set it on `RemoteAuthProvider` and set `challenge_scopes` there too so the client knows what to ask for.
 
 ## Scan a server that's already running
 
@@ -135,13 +135,17 @@ npm run demo -- --serve ignores-audience    # keeps one running so you can point
 
 | Framework | Version | Bad tokens turned away | Notes |
 |---|---|---|---|
-| [FastMCP](https://github.com/PrefectHQ/fastmcp) (Python) | 4.2.12 | Yes | Every check passed |
+| [FastMCP](https://github.com/PrefectHQ/fastmcp) (Python) | 4.2.12 | Yes | With both scope settings on the provider. Leave out `challenge_scopes` and the [challenge leaves out the scope](https://github.com/PrefectHQ/fastmcp/issues/8078) |
+| [Ruby SDK](recipes/ruby-sdk/server.rb) (official) | 1.15.0 | Yes | All 30 checks passed on the example server |
+| [Go SDK](recipes/go-sdk/main.go) (official) | 1.9.1 | Yes | All 30 checks passed with the token checks in the example server |
 | [Arcade MCP](https://github.com/ArcadeAI/arcade-mcp) | arcade-mcp-server 1.35.1 | Yes | |
 | [mcp-use](https://github.com/mcp-use/mcp-use) | 2.14.0 | Yes | |
 | [Hono MCP middleware](https://github.com/honojs/middleware) | @hono/mcp 0.4.4 | Yes | You write the token check. 0.4.4 still has the metadata 404 that #2373 fixed |
 | [FastMCP](https://github.com/punkpeye/fastmcp) (TypeScript) | 4.31.0 | Yes | With `JWKSVerifier` and an audience set |
 
-Each row is a small server in [`recipes/`](recipes) that you can run yourself, last checked Dec 29, 2026. Is your framework missing? A recipe is the easiest pull request to send.
+These results are for the [example servers](recipes) I ran on Dec 29, 2026. I used the GitHub release tags for [Ruby](https://github.com/modelcontextprotocol/ruby-sdk) and [Go](https://github.com/modelcontextprotocol/go-sdk) so I haven't verified the install commands against the package registries.
+
+If you're adding a recipe, include the server settings you used. With FastMCP one line changes what the client gets back.
 
 ## Where it fits
 
