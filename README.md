@@ -140,7 +140,7 @@ npm run demo -- --serve ignores-audience    # keeps one running so you can point
 | [Go SDK](recipes/go-sdk/main.go) (official) | 1.9.1 | Yes | All 30 checks passed with the token checks in the example server |
 | [Arcade MCP](https://github.com/ArcadeAI/arcade-mcp) | arcade-mcp-server 1.35.1 | Yes | |
 | [mcp-use](https://github.com/mcp-use/mcp-use) | 2.14.0 | Yes | |
-| [Hono MCP middleware](https://github.com/honojs/middleware) | @hono/mcp 0.4.4 | Yes | You write the token check. 0.4.4 still has the metadata 404 that #2373 fixed |
+| [Hono MCP middleware](https://github.com/honojs/middleware) | @hono/mcp 0.4.5 | Yes | You write the token check. The [metadata URL works](https://github.com/honojs/middleware/pull/2373) when the client sends no token. [#2465](https://github.com/honojs/middleware/pull/2465) covers what happens when the client sends an expired one. |
 | [FastMCP](https://github.com/punkpeye/fastmcp) (TypeScript) | 4.31.0 | Yes | With `JWKSVerifier` and an audience set |
 
 These results are for the [example servers](recipes) I ran on Dec 29, 2026. I used the GitHub release tags for [Ruby](https://github.com/modelcontextprotocol/ruby-sdk) and [Go](https://github.com/modelcontextprotocol/go-sdk) so I haven't verified the install commands against the package registries.
