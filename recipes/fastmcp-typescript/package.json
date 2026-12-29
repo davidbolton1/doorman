@@ -2,7 +2,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "fastmcp": "^4.31.0",
+    "fastmcp": "^4.32.0",
     "jose": "*",
     "zod": "*"
   }

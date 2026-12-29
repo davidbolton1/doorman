@@ -26,7 +26,7 @@ No dependencies and it runs on Node 20 or newer.
 
 Doorman has flagged real problems in projects people use. Here's where each one stands:
 
-- **FastMCP (TypeScript).** The JWT example in the README only checked the signature. A server built from it took a token from a different issuer, one with no audience and one meant for a different API. The fix is open in [#791](https://github.com/punkpeye/fastmcp/pull/791).
+- **FastMCP (TypeScript).** The JWT example in the README only checked the signature. A server built from it took a token from a different issuer, one with no audience and one meant for a different API. The fix merged in [#791](https://github.com/punkpeye/fastmcp/pull/791) and shipped in 4.32.0.
 - **Hono MCP middleware.** The 401 pointed clients at a metadata URL that returned a 404 so a client that follows the spec stopped before login. The fix merged in [#2373](https://github.com/honojs/middleware/pull/2373) and appears in the [0.4.5 changelog](https://github.com/honojs/middleware/blob/main/packages/mcp/CHANGELOG.md#045).
 - **MCP Python SDK.** v2 leaves its own audience check off unless you set `validate_token_resource=True`. That's documented behavior so there's nothing to fix, just something to know.
 
@@ -34,6 +34,7 @@ Testing real MCP logins for this project keeps finding bugs in other people's co
 
 - **Hono MCP middleware** ([#2374](https://github.com/honojs/middleware/pull/2374), [0.4.2](https://github.com/honojs/middleware/blob/main/packages/mcp/CHANGELOG.md#042)). OAuth sends POST requests as forms but the revoke and authorize handlers only read JSON so a standard request got a 500. For `/revoke` that meant signing out didn't actually cancel the token.
 - **MCP Ruby SDK** ([#864](https://github.com/modelcontextprotocol/ruby-sdk/pull/864), [1.15.0](https://github.com/modelcontextprotocol/ruby-sdk/blob/main/CHANGELOG.md#1150---2026-12-25)). The client couldn't find a login server whose issuer has a path and a trailing slash, which is what Authentik gives you by default.
+- **mcp-proxy** ([#148](https://github.com/punkpeye/mcp-proxy/pull/148), 6.11.9). FastMCP for TypeScript runs on it. If your login check threw its own 401 the way FastMCP's README shows, the client got no link and had to guess where to log in. The same example server went from a D to a B in Doorman after both updates.
 
 If you maintain an MCP client, [try seven issuers against your discovery code](docs/issuer-discovery/#test-your-client-with-node). You can see which URLs your client tries and whether it keeps the last slash on the issuer. The tests run with Node and you don’t need to install Doorman.
 
@@ -141,7 +142,10 @@ npm run demo -- --serve ignores-audience    # keeps one running so you can point
 | [Arcade MCP](https://github.com/ArcadeAI/arcade-mcp) | arcade-mcp-server 1.35.1 | Yes | |
 | [mcp-use](https://github.com/mcp-use/mcp-use) | 2.14.0 | Yes | |
 | [Hono MCP middleware](https://github.com/honojs/middleware) | @hono/mcp 0.4.5 | Yes | You write the token check. The [metadata URL works](https://github.com/honojs/middleware/pull/2373) when the client sends no token. [#2465](https://github.com/honojs/middleware/pull/2465) covers what happens when the client sends an expired one. |
-| [FastMCP](https://github.com/punkpeye/fastmcp) (TypeScript) | 4.31.0 | Yes | With `JWKSVerifier` and an audience set |
+| [FastMCP](https://github.com/punkpeye/fastmcp) (TypeScript) | 4.32.0 | Yes | With `JWKSVerifier` and an audience set |
+| [Better Auth](https://github.com/better-auth/better-auth) | @better-auth/mcp 1.7.32 | Yes | All 31 checks passed. The audience is required so you can't forget it. |
+| [MCP Auth](https://github.com/mcp-auth/js) | mcp-auth 1.0.0-beta.1 | Yes | The [401 says `invalid_token`](https://github.com/modelcontextprotocol/typescript-sdk/issues/3124) when no token was sent. That comes from the TypeScript SDK. |
+| [Vercel's mcp-handler](https://github.com/vercel/mcp-handler) | 2.6.0 | Yes | You write the token check. Set `required: true` or it lets in requests with no token. Same `invalid_token` note as MCP Auth. |
 
 These results are for the [example servers](recipes) I ran on Dec 29, 2026. I used the GitHub release tags for [Ruby](https://github.com/modelcontextprotocol/ruby-sdk) and [Go](https://github.com/modelcontextprotocol/go-sdk) so I haven't verified the install commands against the package registries.
 

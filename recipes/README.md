@@ -13,6 +13,9 @@ They're here for two reasons. You can copy the one for your framework as a start
 | mcp-use | `npm install --prefix recipes/mcp-use` | `npx mcp-doorcheck lab http://localhost:3000/mcp -- node recipes/mcp-use/server.mjs` |
 | Hono MCP middleware | `npm install --prefix recipes/hono` | `npx mcp-doorcheck lab http://127.0.0.1:3000/mcp -- node recipes/hono/server.mjs` |
 | FastMCP (TypeScript) | `npm install --prefix recipes/fastmcp-typescript` | `npx mcp-doorcheck lab http://127.0.0.1:8080/mcp -- node recipes/fastmcp-typescript/server.mjs` |
+| Better Auth | `npm install --prefix recipes/better-auth` | `npx mcp-doorcheck lab http://127.0.0.1:3000/mcp -- node recipes/better-auth/server.mjs` |
+| MCP Auth | `npm install --prefix recipes/mcp-auth` | `npx mcp-doorcheck lab http://127.0.0.1:3000/mcp -- node recipes/mcp-auth/server.mjs` |
+| Vercel's mcp-handler | `npm install --prefix recipes/mcp-handler` | `npx mcp-doorcheck lab http://127.0.0.1:3000/mcp -- node recipes/mcp-handler/server.mjs` |
 
 Run everything from the repo root. mcp-use uses `localhost` because that's the address its metadata publishes.
 
