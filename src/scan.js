@@ -6,7 +6,7 @@ import {
   ALGS, decodeJwt, forgeNoneToken, forgeEmbeddedJwkToken, forgeAlgConfusionTokens, garbageToken, malformedToken,
 } from './jwt.js';
 
-export const TOOL_VERSION = '1.1.3';
+export const TOOL_VERSION = '1.1.4';
 const LEGACY_VERSION = '2025-11-25';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TOKEN_IDS = ['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', 'TOK-05', 'TOK-06', 'TOK-07', 'AUTH-01', 'AUTH-02', 'AUTH-03', 'AUTH-04'];

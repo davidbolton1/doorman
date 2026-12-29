@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.4
+
+- **TOK-07 (new):** the 401 for a rejected token should carry the same `resource_metadata` link as the 401 for no token. `@hono/mcp` 0.4.5 leaves it out, so a client with an expired token has to guess where to log in. It's a warning when the document is still at a well-known URI since the spec allows that.
+- Recipes for the official Ruby and Go SDKs.
+
 ## 1.1.3
 
 - The action's description fits the Marketplace's 125 character limit now. Nothing else changed in the code.
