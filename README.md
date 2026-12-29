@@ -143,6 +143,15 @@ npm run demo                                # scans every mock and writes scorec
 npm run demo -- --serve ignores-audience    # keeps one running so you can point the CLI at it
 ```
 
+## What it's turned up
+
+Testing real MCP logins for this project keeps finding bugs in other people's code too. These fixes got merged:
+
+- **Hono MCP middleware** ([#2374](https://github.com/honojs/middleware/pull/2374)). OAuth sends POST requests as forms but the revoke and authorize handlers only read JSON so a standard request got a 500. For `/revoke` that meant signing out didn't actually cancel the token.
+- **MCP Ruby SDK** ([#864](https://github.com/modelcontextprotocol/ruby-sdk/pull/864)). The client couldn't find a login server whose issuer has a path and a trailing slash, which is what Authentik gives you by default.
+
+A few more are in review and I'll add them here as they get merged.
+
 ## Where it fits
 
 The official [MCP conformance suite](https://github.com/modelcontextprotocol/conformance) tests whether your server speaks the protocol correctly and you should run it. As of 0.2.0 it has no server scenarios for rejecting bad tokens, which is the part Doorman covers. They're better together.
