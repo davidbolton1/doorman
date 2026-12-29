@@ -18,7 +18,7 @@ jobs:
           package-manager-cache: false
       - run: npm ci
       - name: Check the local MCP server
-        uses: davidbolton1/doorman@a11b8de3680078affe197b1c12a90fe91ddeb717 # v1.1.3
+        uses: davidbolton1/doorman@0e7517c9777c9524480891066d1e709028144e47 # v1.1.4
         with:
           url: http://127.0.0.1:3000/mcp
           command: npm start
