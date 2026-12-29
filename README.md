@@ -6,7 +6,7 @@
 
 Your MCP server can connect to Claude, show a nice login screen and list its tools while still letting in a JWT with no signature at all. Nothing in the happy path will tell you since every real client sends a real token. Doorman is the bouncer's bouncer. It walks up without a token, then with a garbage one, then with a few forged ones, and tells you who got in.
 
-See it catch a real bug in about ten seconds:
+Try it on the included demo server. The example leaves out one check.
 
 ```bash
 npx mcp-doorcheck demo
@@ -27,13 +27,13 @@ No dependencies and it runs on Node 20 or newer.
 Doorman has flagged real problems in projects people use. Here's where each one stands:
 
 - **FastMCP (TypeScript).** The JWT example in the README only checked the signature. A server built from it took a token from a different issuer, one with no audience and one meant for a different API. The fix is open in [#791](https://github.com/punkpeye/fastmcp/pull/791).
-- **Hono MCP middleware.** The 401 pointed clients at a metadata URL that returned a 404 so a client that follows the spec stopped before login. The fix merged in [#2373](https://github.com/honojs/middleware/pull/2373).
+- **Hono MCP middleware.** The 401 pointed clients at a metadata URL that returned a 404 so a client that follows the spec stopped before login. The fix merged in [#2373](https://github.com/honojs/middleware/pull/2373) and appears in the [0.4.5 changelog](https://github.com/honojs/middleware/blob/main/packages/mcp/CHANGELOG.md#045).
 - **MCP Python SDK.** v2 leaves its own audience check off unless you set `validate_token_resource=True`. That's documented behavior so there's nothing to fix, just something to know.
 
 Testing real MCP logins for this project keeps finding bugs in other people's code too. These fixes got merged:
 
-- **Hono MCP middleware** ([#2374](https://github.com/honojs/middleware/pull/2374)). OAuth sends POST requests as forms but the revoke and authorize handlers only read JSON so a standard request got a 500. For `/revoke` that meant signing out didn't actually cancel the token.
-- **MCP Ruby SDK** ([#864](https://github.com/modelcontextprotocol/ruby-sdk/pull/864)). The client couldn't find a login server whose issuer has a path and a trailing slash, which is what Authentik gives you by default.
+- **Hono MCP middleware** ([#2374](https://github.com/honojs/middleware/pull/2374), [0.4.2](https://github.com/honojs/middleware/blob/main/packages/mcp/CHANGELOG.md#042)). OAuth sends POST requests as forms but the revoke and authorize handlers only read JSON so a standard request got a 500. For `/revoke` that meant signing out didn't actually cancel the token.
+- **MCP Ruby SDK** ([#864](https://github.com/modelcontextprotocol/ruby-sdk/pull/864), [1.15.0](https://github.com/modelcontextprotocol/ruby-sdk/blob/main/CHANGELOG.md#1150---2026-12-25)). The client couldn't find a login server whose issuer has a path and a trailing slash, which is what Authentik gives you by default.
 
 ## Try it on your server
 
@@ -78,38 +78,11 @@ Your compose file has to pass the variables through (`OAUTH_ISSUER: ${DOORMAN_IS
 
 ## Put it in CI
 
-Save this as `.github/workflows/mcp-auth.yml`:
+Copy [the workflow](examples/mcp-auth.yml) to `.github/workflows/mcp-auth.yml`. It assumes a Node app that starts with `npm start` and runs on port 3000. The [setup guide](docs/ci.md) covers configuration, the first run, troubleshooting and a status badge.
 
-```yaml
-name: mcp auth
-on: [push, pull_request]
-jobs:
-  doorman:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - run: npm ci
-      - uses: davidbolton1/doorman@a11b8de3680078affe197b1c12a90fe91ddeb717 # 1.1.3
-        with:
-          url: http://127.0.0.1:3000/mcp
-          command: npm start
-          env: |
-            OAUTH_ISSUER={issuer}
-            API_AUDIENCE={audience}
-```
+The action writes a summary on the run page and adds annotations for individual problems. The default gate fails on MUST failures and setup errors. A server that rejects the valid control gets no grade.
 
-There are no secrets to set up so it also works on pull requests from forks. That long string pins the action to exact code, which is a good habit for anything that runs in your pipeline. The build fails when a MUST check fails, the summary lands on the run page and each problem shows up as an annotation. If you have a known issue you can't fix today put its ID in `ignore` and it stays in the report without breaking the build.
-
-Want a badge? Point GitHub's own one at that workflow file:
-
-```markdown
-[![mcp auth](https://github.com/YOU/YOUR-REPO/actions/workflows/mcp-auth.yml/badge.svg)](https://github.com/YOU/YOUR-REPO/actions/workflows/mcp-auth.yml)
-```
-
-Not on GitHub? No hard feelings, the CLI does the same job. It exits 0 when it's clean, 1 when a check failed and 2 when the scan couldn't run or didn't prove anything.
+On other CI systems the CLI exits 0 when the run passes, 1 for a blocking check and 2 for a setup error or inconclusive run. For a known issue the action's `ignore` input takes a comma-separated list of check IDs. Ignored findings still appear in the report.
 
 ## Get the fix
 
@@ -181,6 +154,8 @@ Doorman is black box so it only knows what the server and authorization server s
 Only scan servers you own or have permission to test. Active mode sends up to eight deliberately invalid tokens one at a time with a short pause between them (a couple more if a response needs a second look). It also calls a tool that doesn't exist and tries to open an event stream, both with no token. The whole scan is usually under 25 requests but it's still someone else's door. `--passive` cuts it down to reading public metadata plus one request with no token. Lab mode only talks to your server and its own login server.
 
 ## Contributing
+
+See the [roadmap](ROADMAP.md) for small projects, including documentation and accessibility work. Already using Doorman? [Share a public workflow](docs/adoption.md) if your team wants to be listed.
 
 Found a server Doorman gets wrong? That's the most useful thing you can send me. [CONTRIBUTING.md](CONTRIBUTING.md) has the short version of how checks work.
 

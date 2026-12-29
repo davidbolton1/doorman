@@ -1,0 +1,24 @@
+name: Recipe or documentation feedback
+description: Help another maintainer get from the README to a working local setup.
+title: "[Docs] "
+body:
+  - type: markdown
+    attributes:
+      value: "Keep credentials and logs out of public issues. For security concerns, see [SECURITY.md](https://github.com/davidbolton1/doorman/blob/main/SECURITY.md)."
+  - type: input
+    id: page
+    attributes:
+      label: Which page or recipe did you use?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Which framework, runtime and Doorman versions did you use?
+  - type: textarea
+    id: change
+    attributes:
+      label: What would have made the next step clearer?
+      description: A short description is enough. Please omit reports, tokens and private URLs.
+    validations:
+      required: true

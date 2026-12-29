@@ -23,3 +23,11 @@ There's nothing to install. Clone it, run `npm test` and you're going.
 **Never call a door locked without proof.** A rejection only counts if a good token got in. No answer at all isn't a rejection.
 
 **No dependencies.** People run this with `npx` in the same environment as their tokens so the less code they have to trust the better.
+
+## A first contribution without writing a check
+
+Try the [CI walkthrough](docs/ci.md) in a project you maintain or review a [recipe](recipes/) against the version you use. A correction to one confusing step is useful. For report accessibility, tell me which browser and assistive technology you used and what you expected to hear.
+
+Before opening a pull request, check the [roadmap](ROADMAP.md) and existing issues for overlap. Describe the problem, the change and how you verified it. Include exact versions for recipe changes, use a local example and remove credentials, private addresses and report contents. For a docs-only change, checking the steps and links is enough.
+
+If your team already uses Doorman and wants to share how, see [Projects using Doorman](docs/adoption.md).
