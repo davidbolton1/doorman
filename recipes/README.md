@@ -7,6 +7,8 @@ They're here for two reasons. You can copy the one for your framework as a start
 | Framework | Install | Run |
 |---|---|---|
 | FastMCP (Python) | `pip install fastmcp` | `npx mcp-doorcheck lab http://127.0.0.1:8000/mcp -- python recipes/fastmcp-python/server.py` |
+| Ruby SDK (official) | `gem install mcp jwt rackup webrick` | `npx mcp-doorcheck lab http://127.0.0.1:9292/mcp -- ruby recipes/ruby-sdk/server.rb` |
+| Go SDK (official) | `(cd recipes/go-sdk && go mod tidy)` | `npx mcp-doorcheck lab http://127.0.0.1:8090/mcp -- go run -C recipes/go-sdk .` |
 | Arcade MCP | `pip install arcade-mcp-server` | `npx mcp-doorcheck lab http://127.0.0.1:8000/mcp -- python recipes/arcade/server.py` |
 | mcp-use | `npm install --prefix recipes/mcp-use` | `npx mcp-doorcheck lab http://localhost:3000/mcp -- node recipes/mcp-use/server.mjs` |
 | Hono MCP middleware | `npm install --prefix recipes/hono` | `npx mcp-doorcheck lab http://127.0.0.1:3000/mcp -- node recipes/hono/server.mjs` |
