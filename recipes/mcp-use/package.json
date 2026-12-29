@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "mcp-use": "^2.14.0",
+    "zod": "*"
+  }
+}

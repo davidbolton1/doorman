@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "fastmcp": "^4.31.0",
+    "jose": "*",
+    "zod": "*"
+  }
+}

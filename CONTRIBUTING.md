@@ -2,6 +2,8 @@
 
 The best thing you can send is a server Doorman gets wrong. False alarms go to the front of the line because nobody runs a scanner twice after it cries wolf. If it went the other way and called a broken server safe, that's a security problem so use [SECURITY.md](SECURITY.md).
 
+The easiest thing to send is a recipe: one small server for a framework that isn't in [`recipes/`](recipes) yet. That folder's README has the steps.
+
 ## Setup
 
 There's nothing to install. Clone it, run `npm test` and you're going.

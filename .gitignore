@@ -5,3 +5,4 @@ node_modules/
 /examples/
 __pycache__/
 .venv/
+.mcp-use/
