@@ -1,0 +1,18 @@
+name: mac
+# GitHub often has no Mac free and cancels the job after 15 minutes, which turned the main badge red
+# without a test failing. So it runs here once a week or when you start it by hand.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '43 7 * * 1'
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm test
