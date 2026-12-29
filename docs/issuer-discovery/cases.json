@@ -1,0 +1,71 @@
+[
+  {
+    "id": "host",
+    "issuer": "https://login.example",
+    "candidates": [
+      "https://login.example/.well-known/oauth-authorization-server",
+      "https://login.example/.well-known/openid-configuration"
+    ],
+    "expectedMetadataIssuer": "https://login.example"
+  },
+  {
+    "id": "tenant",
+    "issuer": "https://login.example/acme",
+    "candidates": [
+      "https://login.example/.well-known/oauth-authorization-server/acme",
+      "https://login.example/.well-known/openid-configuration/acme",
+      "https://login.example/acme/.well-known/openid-configuration"
+    ],
+    "expectedMetadataIssuer": "https://login.example/acme"
+  },
+  {
+    "id": "tenant-slash",
+    "issuer": "https://login.example/acme/",
+    "candidates": [
+      "https://login.example/.well-known/oauth-authorization-server/acme",
+      "https://login.example/.well-known/openid-configuration/acme",
+      "https://login.example/acme/.well-known/openid-configuration"
+    ],
+    "expectedMetadataIssuer": "https://login.example/acme/"
+  },
+  {
+    "id": "nested",
+    "issuer": "https://login.example/application/o/store",
+    "candidates": [
+      "https://login.example/.well-known/oauth-authorization-server/application/o/store",
+      "https://login.example/.well-known/openid-configuration/application/o/store",
+      "https://login.example/application/o/store/.well-known/openid-configuration"
+    ],
+    "expectedMetadataIssuer": "https://login.example/application/o/store"
+  },
+  {
+    "id": "nested-slash",
+    "issuer": "https://login.example/application/o/store/",
+    "candidates": [
+      "https://login.example/.well-known/oauth-authorization-server/application/o/store",
+      "https://login.example/.well-known/openid-configuration/application/o/store",
+      "https://login.example/application/o/store/.well-known/openid-configuration"
+    ],
+    "expectedMetadataIssuer": "https://login.example/application/o/store/"
+  },
+  {
+    "id": "mixed-case-port",
+    "issuer": "https://login.example:8443/Teams/West/",
+    "candidates": [
+      "https://login.example:8443/.well-known/oauth-authorization-server/Teams/West",
+      "https://login.example:8443/.well-known/openid-configuration/Teams/West",
+      "https://login.example:8443/Teams/West/.well-known/openid-configuration"
+    ],
+    "expectedMetadataIssuer": "https://login.example:8443/Teams/West/"
+  },
+  {
+    "id": "named-server",
+    "issuer": "https://login.example/oauth2/default",
+    "candidates": [
+      "https://login.example/.well-known/oauth-authorization-server/oauth2/default",
+      "https://login.example/.well-known/openid-configuration/oauth2/default",
+      "https://login.example/oauth2/default/.well-known/openid-configuration"
+    ],
+    "expectedMetadataIssuer": "https://login.example/oauth2/default"
+  }
+]

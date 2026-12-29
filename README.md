@@ -35,6 +35,8 @@ Testing real MCP logins for this project keeps finding bugs in other people's co
 - **Hono MCP middleware** ([#2374](https://github.com/honojs/middleware/pull/2374), [0.4.2](https://github.com/honojs/middleware/blob/main/packages/mcp/CHANGELOG.md#042)). OAuth sends POST requests as forms but the revoke and authorize handlers only read JSON so a standard request got a 500. For `/revoke` that meant signing out didn't actually cancel the token.
 - **MCP Ruby SDK** ([#864](https://github.com/modelcontextprotocol/ruby-sdk/pull/864), [1.15.0](https://github.com/modelcontextprotocol/ruby-sdk/blob/main/CHANGELOG.md#1150---2026-12-25)). The client couldn't find a login server whose issuer has a path and a trailing slash, which is what Authentik gives you by default.
 
+If you maintain an MCP client, [seven offline discovery examples](docs/issuer-discovery/) show which metadata URLs to try and which issuer string to keep. The JSON works without Doorman.
+
 ## Try it on your server
 
 You don't need a real token or a real login provider. `doorman lab` starts a throwaway login server, starts your MCP server pointed at it and then hands your server one good token and a pile of bad ones.
