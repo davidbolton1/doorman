@@ -27,7 +27,7 @@ No dependencies and it runs on Node 20 or newer.
 Doorman has flagged real problems in projects people use. Here's where each one stands:
 
 - **FastMCP (TypeScript).** The JWT example in the README only checked the signature. A server built from it took a token from a different issuer, one with no audience and one meant for a different API. The fix is open in [#791](https://github.com/punkpeye/fastmcp/pull/791).
-- **Hono MCP middleware.** The 401 points clients at a metadata URL that returns a 404 so a client that follows the spec stops before login. The fix is open in [#2373](https://github.com/honojs/middleware/pull/2373).
+- **Hono MCP middleware.** The 401 pointed clients at a metadata URL that returned a 404 so a client that follows the spec stopped before login. The fix merged in [#2373](https://github.com/honojs/middleware/pull/2373).
 - **MCP Python SDK.** v2 leaves its own audience check off unless you set `validate_token_resource=True`. That's documented behavior so there's nothing to fix, just something to know.
 
 Testing real MCP logins for this project keeps finding bugs in other people's code too. These fixes got merged:
@@ -163,7 +163,7 @@ npm run demo -- --serve ignores-audience    # keeps one running so you can point
 | [FastMCP](https://github.com/PrefectHQ/fastmcp) (Python) | 4.2.12 | Yes | Every check passed |
 | [Arcade MCP](https://github.com/ArcadeAI/arcade-mcp) | arcade-mcp-server 1.35.1 | Yes | |
 | [mcp-use](https://github.com/mcp-use/mcp-use) | 2.14.0 | Yes | |
-| [Hono MCP middleware](https://github.com/honojs/middleware) | @hono/mcp 0.4.4 | Yes | You write the token check. Clients can't find the metadata until #2373 lands |
+| [Hono MCP middleware](https://github.com/honojs/middleware) | @hono/mcp 0.4.4 | Yes | You write the token check. 0.4.4 still has the metadata 404 that #2373 fixed |
 | [FastMCP](https://github.com/punkpeye/fastmcp) (TypeScript) | 4.31.0 | Yes | With `JWKSVerifier` and an audience set |
 
 Each row is a small server in [`recipes/`](recipes) that you can run yourself, last checked Dec 29, 2026. Is your framework missing? A recipe is the easiest pull request to send.
