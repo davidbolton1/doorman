@@ -25,6 +25,34 @@ python3 docs/issuer-discovery/check.py
 
 Both examples run offline and compare their own URL builders against the same file. A passing run tells you those builders agree with the examples. You’ll still need to test how your client handles the returned metadata.
 
+## Test your client with Node
+
+Say my client finds the right issuer on the third try. I’d still like to know what it tried the first two times.
+
+Each time I run discovery I pick one URL to return the metadata. The others return a 404. That gives me 20 runs across seven issuers. You can try the [example client](replay.test.mjs) from the repo root with Node 20 or later. It also runs six tests of the helper itself.
+
+```sh
+node --test docs/issuer-discovery/replay.test.mjs
+```
+
+Copy [replay.mjs](replay.mjs) and [cases.json](cases.json) into the same folder. Save this as `discovery.test.mjs` next to them and change the import and function call to match your client.
+
+```js
+import test from 'node:test';
+import { discoveryTests } from './replay.mjs';
+import { discover } from './my-client.mjs';
+
+for (const { name, run } of discoveryTests()) {
+  test(name, () => run((issuer, fetchFn) => discover(issuer, { fetchFn })));
+}
+```
+
+Run `node --test discovery.test.mjs` from that folder. Start each run with an empty cache and return the metadata document from your adapter. Make sure the client sends every request through `fetchFn`. The stub stays offline but it can’t intercept calls your client makes on its own.
+
+If you see `returnedExpectedIssuer: true` with `requests: [1, 'other URL', 2]`, your client returned the issuer I expected but tried an extra URL between the first and second entries in `candidates`. I compare the full sequence through the first success so an extra request will fail that test.
+
+The stub always puts the original issuer in the document. You’ll need a separate test to see if your client rejects a different one.
+
 ## Where the cases came from
 
 | Public thread | Cases | What prompted the example |
