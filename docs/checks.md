@@ -69,6 +69,7 @@ Discovery follows the spec's order: RFC 8414 with path insertion first and then 
 | TOK-04 | MUST | HS256 JWT using your own public key from the JWKS as the HMAC secret (the classic algorithm confusion bug) |
 | TOK-05 | SHOULD | Rejections carry `error="invalid_token"` |
 | TOK-06 | SHOULD | A malformed token doesn't cause a 5xx |
+| TOK-07 | SHOULD | Rejections carry the same `resource_metadata` link as the 401 with no token. A warning if clients can still find the document at a well-known URI |
 
 Each probe goes out with the same request body that got a 401 with no token, so the interesting part is what comes back. A 401 is a pass. A 403, a redirect or a 400 that still carries a Bearer challenge counts as rejected with the wrong status code and gets a warning. A 2xx means the token got in. The tricky case is a 4xx with no challenge, which usually means the token passed auth and the server then choked on the protocol version, so Doorman resends it in the older request shape to find out. If that doesn't settle it you get a failure that says so instead of a confident wrong answer. No answer at all isn't a rejection either, since the token may have crashed something.
 

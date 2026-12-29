@@ -44,6 +44,9 @@ const EXPECT = {
   'vague-403': ['A', ['LAB-08:fail']],
   // Asks for mcp:use in the 401 but only lists tools:read in its metadata. The spec says the 401 wins.
   'scope-only-in-challenge': ['A', ['LAB-08:fail']],
+  // Both forget the metadata link when a token is rejected. In the second one that link was the only way to find it.
+  'no-link-on-reject': ['A', ['TOK-07:warn']],
+  'link-only-in-challenge': ['A', ['TOK-07:fail']],
 };
 for (const [flaw, [grade, want]] of Object.entries(EXPECT)) {
   test(`lab flaw: ${flaw}`, async () => {

@@ -9,7 +9,7 @@ import {
 export const TOOL_VERSION = '1.1.3';
 const LEGACY_VERSION = '2025-11-25';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const TOKEN_IDS = ['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', 'TOK-05', 'TOK-06', 'AUTH-01', 'AUTH-02', 'AUTH-03', 'AUTH-04'];
+const TOKEN_IDS = ['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', 'TOK-05', 'TOK-06', 'TOK-07', 'AUTH-01', 'AUTH-02', 'AUTH-03', 'AUTH-04'];
 const LAB_IDS = ['LAB-01', 'LAB-02', 'LAB-03', 'LAB-04', 'LAB-05', 'LAB-06', 'LAB-07', 'LAB-08'];
 const AS_IDS = ['AS-01', 'AS-02', 'AS-03', 'AS-04', 'AS-05', 'AS-06', 'AS-07', 'AS-08'];
 const META_IDS = ['PRM-01', 'PRM-02', 'PRM-03', 'PRM-04', 'PRM-05', 'PRM-06', 'AS-01', 'AS-02', 'AS-03', 'AS-04', 'AS-05', 'AS-06', 'AS-07', 'AS-08'];
@@ -253,7 +253,7 @@ export async function scan(target, opts = {}) {
   // The real token goes first so forged tokens can copy its claims and so we know what "accepted" looks like.
   if (token) await checkRealTokenAccepted();
   if (ctx.noControl) return finish();
-  if (passive) skip(['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', 'TOK-05', 'TOK-06'], 'Skipped in passive mode.');
+  if (passive) skip(['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', 'TOK-05', 'TOK-06', 'TOK-07'], 'Skipped in passive mode.');
   else await checkForgedTokens();
   if (lab && results.get('AUTH-01').status === 'pass') { await checkLabTokens(); await checkMissingScope(); }
   if (token && results.get('AUTH-01')?.status === 'pass') await checkRealTokenRest();
@@ -493,8 +493,11 @@ export async function scan(target, opts = {}) {
     if (r4) responses.push(r4);
 
     const rejected = responses.filter((r) => r.ok && r.status === 401);
-    if (!rejected.length) set('TOK-05', 'skip', 'No invalid-token 401s to inspect.');
-    else {
+    if (!rejected.length) {
+      set('TOK-05', 'skip', 'No invalid-token 401s to inspect.');
+      set('TOK-07', 'skip', 'No invalid-token 401s to inspect.');
+    } else {
+      await checkRejectionLink(rejected);
       const withErr = rejected.filter((r) => bearerChallenge(r.headers.get('www-authenticate'))?.params.error === 'invalid_token');
       if (withErr.length === rejected.length) set('TOK-05', 'pass', 'Every rejection carried error="invalid_token".', rejected.map((r) => r.idx));
       else set('TOK-05', 'fail', `${rejected.length - withErr.length} of ${rejected.length} rejections had no error="invalid_token" in the challenge.`, rejected.map((r) => r.idx));
@@ -505,6 +508,22 @@ export async function scan(target, opts = {}) {
     else if (r6.status >= 500) set('TOK-06', 'fail', `Malformed token caused HTTP ${r6.status}.`, r6.idx);
     else if (r6.status >= 200 && r6.status < 300) set('TOK-06', 'fail', `Malformed token was ACCEPTED (HTTP ${r6.status}).`, r6.idx, { critical: true });
     else set('TOK-06', 'pass', `Malformed token got ${r6.status}.`, r6.idx);
+  }
+
+  // The spec lets a server leave the link out as long as the document is at a well-known URI, so a
+  // missing link is only a failure when the challenge was the one way to find the document.
+  async function checkRejectionLink(rejected) {
+    const ev = rejected.map((r) => r.idx);
+    const without = rejected.filter((r) => !bearerChallenge(r.headers.get('www-authenticate'))?.params.resource_metadata);
+    if (!without.length) return set('TOK-07', 'pass', 'Every rejection carried the resource_metadata link.', ev);
+    if (!ctx.prm) return set('TOK-07', 'skip', 'Skipped because Protected Resource Metadata could not be found.');
+    if (ctx.prmVia !== 'WWW-Authenticate header') return set('TOK-07', 'skip', "Skipped because your server doesn't send the link with no token either. See RS-03.");
+    const some = `${without.length} of ${rejected.length} rejections had no resource_metadata in the challenge. The 401 for a request with no token has it`;
+    for (const c of prmCandidates(target)) {
+      const r = await getJson(c.url, `Protected Resource Metadata (${c.via})`);
+      if (isJsonObject(r)) return set('TOK-07', 'warn', `${some}. Clients can still find the document at the ${c.via} URI (${c.url}) so the spec allows this, but a client with an expired token has to guess.`, [...ev, r.idx]);
+    }
+    return set('TOK-07', 'fail', `${some}, and the document isn't at either well-known URI. A client with an expired token can't find your authorization server.`, ev);
   }
 
   async function probeAlgConfusion(forged, mirror) {

@@ -52,7 +52,7 @@ http.createServer(async (req, res) => {
   for await (const chunk of req) body += chunk;
   const { pathname } = new URL(req.url, origin);
   const json = (status, body, headers = {}) => res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(body));
-  if (req.url.startsWith('/.well-known/oauth-protected-resource')) return json(200, { resource: AUD, authorization_servers: [FLAW === 'slash-issuer' ? `${ISSUER}/` : ISSUER], scopes_supported: ['tools:read'] });
+  if (FLAW === 'link-only-in-challenge' ? pathname === '/metadata' : req.url.startsWith('/.well-known/oauth-protected-resource')) return json(200, { resource: AUD, authorization_servers: [FLAW === 'slash-issuer' ? `${ISSUER}/` : ISSUER], scopes_supported: ['tools:read'] });
   if (pathname !== '/mcp') return json(404, {});
   if (req.method === 'GET') {
     if (FLAW !== 'open-get') return json(405, {});
@@ -66,5 +66,5 @@ http.createServer(async (req, res) => {
   if (FLAW === 'hangs-up' && token && status !== 200) return req.socket.destroy();
   if (status === 200) return json(200, { jsonrpc: '2.0', id: 1, result: { tools: [] } });
   const error = status === 403 ? 'insufficient_scope' : 'invalid_token';
-  return json(status, { error }, status === 500 || (status === 403 && ['vague-403', 'scope-only-in-challenge'].includes(FLAW)) ? {} : { 'www-authenticate': `Bearer resource_metadata="${prmUrl}", scope="${FLAW === 'scope-only-in-challenge' ? 'mcp:use' : token && FLAW === 'asks-for-scope' ? 'admin' : 'tools:read'}"${token ? `, error="${error}"` : ''}` });
+  return json(status, { error }, status === 500 || (status === 403 && ['vague-403', 'scope-only-in-challenge'].includes(FLAW)) ? {} : { 'www-authenticate': `Bearer ${token && status === 401 && ['no-link-on-reject', 'link-only-in-challenge'].includes(FLAW) ? '' : `resource_metadata="${FLAW === 'link-only-in-challenge' ? `${origin}/metadata` : prmUrl}", `}scope="${FLAW === 'scope-only-in-challenge' ? 'mcp:use' : token && FLAW === 'asks-for-scope' ? 'admin' : 'tools:read'}"${token ? `, error="${error}"` : ''}` });
 }).listen(Number(PORT), '127.0.0.1');

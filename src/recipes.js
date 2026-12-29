@@ -1,7 +1,7 @@
 // Copy-paste fixes. The same code runs in integration/ against the real SDKs in CI, so if an SDK
 // changes under us the build breaks before a reader does.
 const VERIFY = ['TOK-01', 'TOK-02', 'TOK-03', 'TOK-04', 'TOK-06', 'LAB-01', 'LAB-02', 'LAB-03', 'LAB-04', 'LAB-05', 'LAB-06', 'LAB-07', 'AUTH-03'];
-const CHALLENGE = ['RS-01', 'RS-02', 'RS-03', 'RS-04', 'TOK-05', 'LAB-08', 'AUTH-02'];
+const CHALLENGE = ['RS-01', 'RS-02', 'RS-03', 'RS-04', 'TOK-05', 'TOK-07', 'LAB-08', 'AUTH-02'];
 const METADATA = ['PRM-01', 'PRM-02', 'PRM-03', 'PRM-04', 'PRM-05', 'PRM-06'];
 
 export const RECIPES = {

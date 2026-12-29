@@ -190,6 +190,13 @@ export const CHECKS = {
     ref: { label: 'OAuth 2.1 Section 5.3', url: 'https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-5.3' },
     fix: 'Catch token parsing errors and return 401 instead of a 5xx.',
   },
+  'TOK-07': {
+    group: 'tokens', level: 'SHOULD',
+    title: 'Invalid token response links to the metadata',
+    problem: "Rejections don't link to your metadata",
+    ref: { label: 'MCP Authorization Server Discovery, PRM Discovery Requirements', url: `${MCP_DISC}#protected-resource-metadata-discovery-requirements` },
+    fix: 'Send the same resource_metadata="..." you send when there is no token. An expired token is when a client needs it most.',
+  },
   'LAB-01': {
     critical: true, group: 'lab', level: 'MUST',
     title: 'Expired token is rejected',
