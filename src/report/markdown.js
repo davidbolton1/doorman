@@ -3,7 +3,7 @@ import { CHECKS, titleOf } from '../catalog.js';
 import { RECIPES, recipeFor } from '../recipes.js';
 import { headline } from './summary.js';
 
-const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, '<br>');
+const cell = (s) => String(s ?? '').replace(/[\\|]/g, '\\$&').replace(/\n/g, '<br>');
 
 export function renderMarkdown(report) {
   const { score } = report;
