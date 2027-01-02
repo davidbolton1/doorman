@@ -8,6 +8,8 @@ The easiest thing to send is a recipe: one small server for a framework that isn
 
 There's nothing to install. Clone it, run `npm test` and you're going.
 
+CodeQL looks over every push too. If it flags something in your change, fix it or say in the pull request why it's a false alarm.
+
 `npm run test:sdks` runs real servers on the real MCP SDKs. That one needs `npm install --prefix integration` and `pip install -r integration/requirements.txt`.
 
 ## Adding or changing a check

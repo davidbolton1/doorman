@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- On Windows a path with a space and a trailing backslash (`"C:\my app\"`) no longer swallows the next argument when lab mode starts your server.
+- The markdown summary keeps backslashes from your server's responses.
+- [docs/reference.md](docs/reference.md) lists every option, exit code and report field.
+- CodeQL runs on every push.
+
 ## 1.1.4
 
 - **TOK-07 (new):** the 401 for a rejected token should carry the same `resource_metadata` link as the 401 for no token. `@hono/mcp` 0.4.5 leaves it out, so a client with an expired token has to guess where to log in. It's a warning when the document is still at a well-known URI since the spec allows that.

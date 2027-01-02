@@ -247,6 +247,8 @@ test('Windows command lines keep paths with spaces in one piece', () => {
   assert.equal(['C:\\Program Files\\nodejs\\node.exe', 'server.js', '--port=3000'].map(quoteWin).join(' '),
     '"C:\\Program Files\\nodejs\\node.exe" server.js --port=3000');
   assert.equal(quoteWin('say "hi"'), '"say \\"hi\\""');
+  assert.equal(quoteWin('C:\\my app\\'), '"C:\\my app\\\\"', 'a trailing backslash must not swallow the closing quote');
+  assert.equal(quoteWin('a\\"b'), '"a\\\\\\"b"');
   assert.equal(quoteWin('@scope/pkg'), '@scope/pkg');
 });
 
@@ -314,6 +316,22 @@ test('the version is the same everywhere', async () => {
 test('every check is documented', () => {
   const docs = readFileSync('docs/checks.md', 'utf8');
   for (const id of Object.keys(CHECKS)) assert.ok(docs.includes(`| ${id} | ${CHECKS[id].level} |`), id);
+});
+
+test('every option is in the help and the reference', () => {
+  const cli = readFileSync('bin/doorman.js', 'utf8');
+  const help = cli.slice(cli.indexOf('const HELP'), cli.indexOf('const die'));
+  const docs = readFileSync('docs/reference.md', 'utf8');
+  const names = [...cli.matchAll(/^ {6}'?([a-z-]+)'?: \{ type:/gm)].map((m) => m[1]);
+  assert.ok(names.length > 20, `only found ${names.length} options`);
+  for (const n of names) for (const [where, text] of [['--help', help], ['docs/reference.md', docs]]) assert.match(text, new RegExp(`--${n}\\b`), `--${n} is missing from ${where}`);
+});
+
+test('markdown tables keep pipes and backslashes from server output', () => {
+  const report = { target: 'http://127.0.0.1/mcp', specVersion: 'x', setupProblem: null,
+    score: { grade: 'A', points: 98, critical: false, counts: { pass: 0, fail: 0, warn: 1, skip: 0 }, verdicts: { connect: 'yes', locked: 'yes' } },
+    results: [{ id: 'RS-04', status: 'warn', detail: 'a|b C:\\x\\|y', evidence: [] }] };
+  assert.ok(renderMarkdown(report).includes('| a\\|b C:\\\\x\\\\\\|y |'));
 });
 
 test('failures are named after the problem, and only when it is certain', () => {

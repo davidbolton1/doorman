@@ -48,7 +48,9 @@ export function labEnv(issuer, target, audience, extra = {}) {
 }
 
 // Windows needs a shell to find npm.cmd and friends, so argv gets quoted into one command line there.
-export const quoteWin = (a) => (/^[\w@%+=:,./\\-]+$/.test(a) ? a : `"${a.replace(/"/g, '\\"')}"`);
+// Backslashes only need doubling in front of a quote, and that includes the closing one.
+const doubleTail = (s) => { let i = s.length; while (s[i - 1] === '\\') i--; return s + s.slice(i); };
+export const quoteWin = (a) => (/^[\w@%+=:,./\\-]+$/.test(a) ? a : `"${a.split('"').map(doubleTail).join('\\"')}"`);
 
 function startServer(command, env, onLog) {
   const win = process.platform === 'win32';
