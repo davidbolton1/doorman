@@ -1,6 +1,7 @@
 # Doorman
 
 [![test](https://github.com/davidbolton1/doorman/actions/workflows/test.yml/badge.svg)](https://github.com/davidbolton1/doorman/actions/workflows/test.yml)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/19165/badge)](https://www.bestpractices.dev/projects/19165)
 
 **Checks whether your MCP server actually checks IDs at the door.**
 
